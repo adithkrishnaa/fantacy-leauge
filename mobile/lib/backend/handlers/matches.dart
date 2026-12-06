@@ -287,6 +287,10 @@ Future<dynamic> getMatchesByClub(Req req) async {
   return _withClub(matches);
 }
 
+/// A bet that placed in a tier only counts as a win if that tier paid out.
+/// A 0% share (or an empty pot) means the placement earned nothing.
+String placedBetResult(double tierPrize) => tierPrize > 0 ? 'Win' : 'Loss';
+
 /// What is left of a group's pot for the house once prizes are paid. A tier
 /// with no winners (fewer distinct scores than prize places) pays nothing, so
 /// its share stays in the remainder instead of disappearing.
@@ -422,14 +426,16 @@ Future<dynamic> approveCredits(Req req) async {
         }
       }
 
-      final winnerIds = winners
-          .expand((l) => l)
-          .map((b) => b['id'] as String)
-          .toList();
+      // A placement only wins if its tier paid out; a 0% tier counts as a loss.
+      final winnerIds = <String>[];
       final loserIds = bets
           .where((b) => !scores.contains(b['score']))
           .map((b) => b['id'] as String)
           .toList();
+      for (var t = 0; t < 3; t++) {
+        final ids = winners[t].map((b) => b['id'] as String);
+        (placedBetResult(prizes[t]) == 'Win' ? winnerIds : loserIds).addAll(ids);
+      }
       if (winnerIds.isNotEmpty) {
         await tx.exec(
           'UPDATE "Bet" SET result = \'Win\' WHERE id = ANY(@ids:_text)',

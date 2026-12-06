@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { calculateHouseShares, houseRemainder } = require('../utils/payoutShares');
+const { calculateHouseShares, houseRemainder, placedBetResult } = require('../utils/payoutShares');
 
 test('splits the remainder using both configured Admin and Manager weights', () => {
   assert.deepEqual(calculateHouseShares(450, 5, 10), {
@@ -37,4 +37,9 @@ test('houseRemainder is the unallocated percentage when every tier has winners',
 
 test('houseRemainder is 0 for a group nobody bet in', () => {
   assert.equal(houseRemainder(0, [{ prize: 0, winners: 0 }, { prize: 0, winners: 0 }, { prize: 0, winners: 0 }]), 0);
+});
+
+test('placedBetResult marks a placement in a 0% tier as a loss', () => {
+  assert.equal(placedBetResult(20), 'Win');
+  assert.equal(placedBetResult(0), 'Loss');
 });

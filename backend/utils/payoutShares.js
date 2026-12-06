@@ -19,4 +19,8 @@ const houseRemainder = (totalBetAmount, tiers) => {
   return totalBetAmount - paid;
 };
 
-module.exports = { calculateHouseShares, houseRemainder };
+// A bet that placed in a tier only counts as a win if that tier paid out.
+// A 0% share (or an empty pot) means the placement earned nothing: 'Loss'.
+const placedBetResult = (tierPrize) => (tierPrize > 0 ? 'Win' : 'Loss');
+
+module.exports = { calculateHouseShares, houseRemainder, placedBetResult };
