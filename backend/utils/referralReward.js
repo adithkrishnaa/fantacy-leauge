@@ -49,8 +49,16 @@ const applyRegistrationReferralReward = async (users, transactions, options) => 
 
 const calculateReferralWinCommission = () => 0;
 
+// The club a referred sign-up should join: the referrer's own club, or null
+// if the referrer isn't in one (the admin then places the new member).
+const referralClubOf = (referrer) => {
+  const club = referrer && referrer.Club_User_memberOfToClub;
+  return club && club.id ? { id: club.id, clubName: club.clubName } : null;
+};
+
 module.exports = {
   REFERRAL_REGISTRATION_REWARD,
+  referralClubOf,
   REFERRAL_REWARD_CAP,
   parseCap,
   applyRegistrationReferralReward,
