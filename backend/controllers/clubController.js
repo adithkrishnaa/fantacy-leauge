@@ -160,7 +160,7 @@ const updateClub = asyncHandler(async (req, res) => {
     throw new Error("Club not found");
   }
 
-  const { clubName, managerFirstName, managerLastName, managerEmail, managerPhone, managerShare, adminShare } = req.body;
+  const { clubName, managerFirstName, managerLastName, managerEmail, managerPhone, managerShare, adminShare, managerPassword } = req.body;
 
   // `undefined`/empty keeps the stored value; 0 is a real value.
   const given = (v) => v !== undefined && v !== null && v !== '';
@@ -176,7 +176,13 @@ const updateClub = asyncHandler(async (req, res) => {
 
   if (!manager && managerEmail) {
     console.log("Manager not found, creating a new user...");
-    const hashedPassword = await bcrypt.hash("defaultpassword", 10);
+    // A new manager gets the password the admin chose. There is no fallback:
+    // a shared default password would let anyone sign in as that manager.
+    if (typeof managerPassword !== 'string' || managerPassword.length < 6) {
+      res.status(400);
+      throw new Error('This email is not an existing user. Enter a password (at least 6 characters) for the new manager.');
+    }
+    const hashedPassword = await bcrypt.hash(managerPassword, 10);
     const managerUserId = require('crypto').randomUUID();
     manager = await prisma.user.create({
       data: {

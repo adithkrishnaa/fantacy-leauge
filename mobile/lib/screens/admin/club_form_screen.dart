@@ -85,6 +85,7 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
           managerPhone: _phone.text,
           managerShare: _num(_managerShare),
           adminShare: _num(_adminShare),
+          managerPassword: _password.text,
         );
       } else {
         await Services.clubs.create(
@@ -205,19 +206,24 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                     ),
                   ],
                 ),
-                if (!widget.isEdit) ...[
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _password,
-                    decoration: const InputDecoration(
-                      labelText: 'Manager password',
-                      helperText: 'Used for the new manager login',
-                    ),
-                    validator: (v) => (v == null || v.length < 6)
-                        ? 'At least 6 characters'
-                        : null,
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _password,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: widget.isEdit
+                        ? 'New manager password (optional)'
+                        : 'Manager password',
+                    helperText: widget.isEdit
+                        ? 'Only needed if the email above is a new user'
+                        : 'Used for the new manager login',
                   ),
-                ],
+                  validator: (v) {
+                    final value = v ?? '';
+                    if (widget.isEdit && value.isEmpty) return null;
+                    return value.length < 6 ? 'At least 6 characters' : null;
+                  },
+                ),
                 const SizedBox(height: 24),
                 Text(
                   'Revenue split (%)',

@@ -68,6 +68,7 @@ class ClubService {
     required String managerPhone,
     required double managerShare,
     required double adminShare,
+    String? managerPassword,
   }) async {
     final data = await _api.put(
       '/clubs/$id',
@@ -79,6 +80,9 @@ class ClubService {
         'managerPhone': managerPhone.trim(),
         'managerShare': managerShare,
         'adminShare': adminShare,
+        // Only needed when the email is new and a manager account is created.
+        if (managerPassword != null && managerPassword.isNotEmpty)
+          'managerPassword': managerPassword,
       },
     ) as Map<String, dynamic>;
     // -> {message, updatedClub}

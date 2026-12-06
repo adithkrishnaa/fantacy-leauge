@@ -131,6 +131,15 @@ Future<dynamic> updateClub(Req req) async {
     manager = await pool.row('SELECT * FROM "User" WHERE email = @e', {
       'e': managerEmail,
     });
+    if (manager == null) {
+      // A new manager gets the password the admin chose. No shared default.
+      final password = b['managerPassword'];
+      if (password is! String || password.length < 6) {
+        fail(
+          'This email is not an existing user. Enter a password (at least 6 characters) for the new manager.',
+        );
+      }
+    }
     manager ??= await pool.row(
       'INSERT INTO "User" (id, "firstName", "lastName", email, "phoneNumber", password, '
       '"userType", credits, "referralCount", "referralEarnings", "createdAt") '
@@ -141,7 +150,7 @@ Future<dynamic> updateClub(Req req) async {
         'last': str(b['managerLastName']) ?? '',
         'email': managerEmail,
         'phone': cleanPhone(b['managerPhone']),
-        'pw': await hashPassword('defaultpassword'),
+        'pw': await hashPassword(b['managerPassword'] as String),
         'now': nowUtc(),
       },
     );
