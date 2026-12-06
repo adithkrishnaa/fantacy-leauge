@@ -13,16 +13,28 @@ class MyBetsScreen extends StatefulWidget {
 
 class _MyBetsScreenState extends State<MyBetsScreen> {
   late Future<List<Bet>> _bets;
+  Map<String, double> _winnings = const {};
 
   @override
   void initState() {
     super.initState();
-    _bets = Services.betting.myBets();
+    _bets = _load();
   }
 
   void _reload() => setState(() {
-    _bets = Services.betting.myBets();
+    _bets = _load();
   });
+
+  /// Loads bets and, alongside, the amount won per bet. A winnings failure
+  /// only hides the amounts; it doesn't block the bet list.
+  Future<List<Bet>> _load() async {
+    final winnings = Services.betting
+        .myWinningsByBet()
+        .catchError((_) => <String, double>{});
+    final bets = await Services.betting.myBets();
+    _winnings = await winnings;
+    return bets;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +55,10 @@ class _MyBetsScreenState extends State<MyBetsScreen> {
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
               final bet = bets[i];
+              final won = _winnings[bet.id];
+              // A placed bet in a 0% tier is saved as "Win" but paid nothing.
+              final noPrize = bet.result == 'Win' && won == 0;
+              final resultLabel = noPrize ? 'No prize' : bet.result;
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -83,10 +99,30 @@ class _MyBetsScreenState extends State<MyBetsScreen> {
                                 ),
                           ),
                           const Spacer(),
-                          if (bet.result != null && bet.result!.isNotEmpty)
-                            StatusChip(bet.result!),
+                          if (resultLabel != null && resultLabel.isNotEmpty)
+                            StatusChip(resultLabel),
                         ],
                       ),
+                      if (won != null && won > 0) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.emoji_events_outlined,
+                              size: 16,
+                              color: Color(0xFF116A3E),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Won ${formatCredits(won)}',
+                              style: const TextStyle(
+                                color: Color(0xFF116A3E),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),

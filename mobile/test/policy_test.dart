@@ -3,6 +3,7 @@ import 'package:fantasy_league/backend/handlers/matches.dart' show houseRemainde
 import 'package:fantasy_league/backend/handlers/users.dart' as users;
 import 'package:fantasy_league/models/winners.dart';
 import 'package:fantasy_league/services/api_client.dart';
+import 'package:fantasy_league/services/betting_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Matcher throwsApi(Pattern message) => throwsA(
@@ -94,5 +95,19 @@ void main() {
   test('WinnerEntry reads the amountWon key the backends write', () {
     final entry = WinnerEntry.fromJson({'amountWon': 125.5});
     expect(entry.amount, 125.5);
+  });
+
+  group('winningsByBet', () {
+    test('maps every tier entry to its amount, including 0% tiers', () {
+      final map = BettingService.winningsByBet([
+        {
+          'firstWinners': [{'bet': 'b1', 'amountWon': 42.5}],
+          'secondWinners': [{'bet': 'b2', 'amountWon': '10'}],
+          'thirdWinners': [{'bet': 'b3', 'amountWon': 0}],
+        },
+        {'firstWinners': null, 'secondWinners': [{'amountWon': 5}]},
+      ]);
+      expect(map, {'b1': 42.5, 'b2': 10.0, 'b3': 0.0});
+    });
   });
 }

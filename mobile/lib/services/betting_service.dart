@@ -155,6 +155,29 @@ class BettingService {
     return const [];
   }
 
+  /// Amount won per bet id for the signed-in member, from
+  /// `GET /api/winners/my-winnings`. A bet that placed in a 0% tier maps to 0.
+  Future<Map<String, double>> myWinningsByBet() async =>
+      winningsByBet(await myWinnings());
+
+  /// Flattens winner records into bet id → amount won. Pure, for testing.
+  static Map<String, double> winningsByBet(List<Map<String, dynamic>> records) {
+    final out = <String, double>{};
+    for (final record in records) {
+      for (final key in const ['firstWinners', 'secondWinners', 'thirdWinners']) {
+        final list = record[key];
+        if (list is! List) continue;
+        for (final entry in list.whereType<Map>()) {
+          final bet = entry['bet']?.toString();
+          if (bet == null || bet.isEmpty) continue;
+          final amount = entry['amountWon'];
+          out[bet] = amount is num ? amount.toDouble() : double.tryParse('$amount') ?? 0;
+        }
+      }
+    }
+    return out;
+  }
+
   // --- Parsing -----------------------------------------------------------
 
   List<BettingGroup> _groups(dynamic data) {
