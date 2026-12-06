@@ -20,7 +20,9 @@ class _MyBetsScreenState extends State<MyBetsScreen> {
     _bets = Services.betting.myBets();
   }
 
-  void _reload() => setState(() => _bets = Services.betting.myBets());
+  void _reload() => setState(() {
+    _bets = Services.betting.myBets();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -66,14 +68,14 @@ class _MyBetsScreenState extends State<MyBetsScreen> {
                           Icon(
                             Icons.schedule,
                             size: 14,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                           const SizedBox(width: 6),
                           Text(
                             formatDateTime(bet.createdAt),
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
                                   color: Theme.of(context)
                                       .colorScheme

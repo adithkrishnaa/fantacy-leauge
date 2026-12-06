@@ -24,8 +24,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  late final TextEditingController _referral =
-      TextEditingController(text: widget.referralCode ?? '');
+  late final TextEditingController _referral = TextEditingController(
+    text: widget.referralCode ?? '',
+  );
 
   String _countryCode = '+91';
   bool _obscure = true;
@@ -113,26 +114,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: 104,
-                          child: DropdownButtonFormField<String>(
-                            initialValue: _countryCode,
-                            decoration: const InputDecoration(labelText: 'Code'),
-                            items: const [
-                              DropdownMenuItem(value: '+91', child: Text('+91')),
-                              DropdownMenuItem(value: '+971', child: Text('+971')),
-                              DropdownMenuItem(value: '+966', child: Text('+966')),
-                              DropdownMenuItem(value: '+974', child: Text('+974')),
-                              DropdownMenuItem(value: '+968', child: Text('+968')),
-                              DropdownMenuItem(value: '+965', child: Text('+965')),
-                              DropdownMenuItem(value: '+973', child: Text('+973')),
-                              DropdownMenuItem(value: '+44', child: Text('+44')),
-                              DropdownMenuItem(value: '+1', child: Text('+1')),
-                            ],
-                            onChanged: (value) => setState(
-                              () => _countryCode = value ?? '+91',
-                            ),
-                          ),
+                        CountryCodeField(
+                          value: _countryCode,
+                          onChanged: (code) =>
+                              setState(() => _countryCode = code),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -140,7 +125,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             controller: _phone,
                             keyboardType: TextInputType.phone,
                             inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9]'),
+                              ),
                             ],
                             decoration: const InputDecoration(
                               labelText: 'Phone number',
@@ -177,9 +164,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       decoration: InputDecoration(
                         labelText: 'Password',
                         suffixIcon: IconButton(
-                          icon: Icon(_obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined),
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
@@ -194,9 +183,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Confirm password',
                       ),
-                      validator: (v) => v != _password.text
-                          ? 'Passwords do not match'
-                          : null,
+                      validator: (v) =>
+                          v != _password.text ? 'Passwords do not match' : null,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

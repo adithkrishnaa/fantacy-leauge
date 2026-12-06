@@ -7,7 +7,9 @@ import 'matches.dart' show refundOpenBets;
 
 // --- groups ----------------------------------------------------------------
 
-Future<List<Map<String, dynamic>>> _groupsWithMatch(List<Map<String, dynamic>> groups) async {
+Future<List<Map<String, dynamic>>> _groupsWithMatch(
+  List<Map<String, dynamic>> groups,
+) async {
   final ids = groups.map((g) => g['match'] as String).toSet().toList();
   final matches = ids.isEmpty
       ? <Map<String, dynamic>>[]
@@ -33,14 +35,15 @@ Future<List<Map<String, dynamic>>> _groupsWithMatch(List<Map<String, dynamic>> g
 }
 
 void _checkBiddingIncrement(Map<String, dynamic> b) {
-  if (b['betType'] == 'Bidding Method' && toDouble(b['minimumIncrement']) == null) {
+  if (b['betType'] == 'Bidding Method' &&
+      toDouble(b['minimumIncrement']) == null) {
     fail('Minimum increment is required for Bidding Method');
   }
 }
 
 double _requiredDouble(dynamic v, String field) {
   final d = toDouble(v);
-  if (d == null || d.isNaN) fail('$field must be a number');
+  if (d == null || !d.isFinite) fail('$field must be a number');
   return d;
 }
 
@@ -53,10 +56,20 @@ Future<dynamic> createGroup(Req req) async {
   assertMatchOwnership(req.me, match);
   _checkBiddingIncrement(b);
 
-  final club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {'id': match['club']});
+  assertWinnerShares([
+    _requiredDouble(b['winnerShare1'], 'Winner share 1'),
+    _requiredDouble(b['winnerShare2'], 'Winner share 2'),
+    _requiredDouble(b['winnerShare3'], 'Winner share 3'),
+  ]);
+
+  final club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': match['club'],
+  });
   if (club == null) fail('Club not found for this match', 404);
 
-  final betType = truthy(b['betType']) ? b['betType'].toString() : 'First Better';
+  final betType = truthy(b['betType'])
+      ? b['betType'].toString()
+      : 'First Better';
   final group = await pool.row(
     'INSERT INTO "Group" (id, "betType", "betAmount", "minimumIncrement", match, status, "totalBetAmount", '
     '"winnerShare1", "winnerShare2", "winnerShare3", "adminShare", "managerShare", '
@@ -67,7 +80,9 @@ Future<dynamic> createGroup(Req req) async {
       'id': newId(),
       'type': betType,
       'amount': _requiredDouble(b['betAmount'], 'Bet amount'),
-      'inc': betType == 'Bidding Method' ? toDouble(b['minimumIncrement']) : null,
+      'inc': betType == 'Bidding Method'
+          ? toDouble(b['minimumIncrement'])
+          : null,
       'match': match['id'],
       'status': truthy(b['status']) ? b['status'].toString() : 'Inactive',
       'w1': _requiredDouble(b['winnerShare1'], 'Winner share 1'),
@@ -92,13 +107,19 @@ Future<dynamic> getGroupsByMatch(Req req) async {
 
 // GET /api/groups/:id
 Future<dynamic> getGroupById(Req req) async {
-  final group = await Db.pool.row('SELECT * FROM "Group" WHERE id = @id', {'id': req.params['id']});
+  final group = await Db.pool.row('SELECT * FROM "Group" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (group == null) fail('Group not found', 404);
   return (await _groupsWithMatch([group])).first;
 }
 
-Future<(Map<String, dynamic>, Map<String, dynamic>)> _ownedGroup(Req req) async {
-  final group = await Db.pool.row('SELECT * FROM "Group" WHERE id = @id', {'id': req.params['id']});
+Future<(Map<String, dynamic>, Map<String, dynamic>)> _ownedGroup(
+  Req req,
+) async {
+  final group = await Db.pool.row('SELECT * FROM "Group" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (group == null) fail('Group not found', 404);
   final match = await findMatch(Db.pool, group['match'] as String);
   if (match == null) fail('Match not found', 404);
@@ -111,10 +132,17 @@ Future<dynamic> updateGroup(Req req) async {
   final (group, match) = await _ownedGroup(req);
   final b = req.body;
   _checkBiddingIncrement(b);
-  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {'id': match['club']});
+  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': match['club'],
+  });
 
   double pick(String key) =>
       b.containsKey(key) ? _requiredDouble(b[key], key) : group[key] as double;
+  assertWinnerShares([
+    pick('winnerShare1'),
+    pick('winnerShare2'),
+    pick('winnerShare3'),
+  ]);
 
   final updated = await Db.pool.row(
     'UPDATE "Group" SET "betType" = @type, "betAmount" = @amount:float8, "minimumIncrement" = @inc:float8, '
@@ -124,7 +152,9 @@ Future<dynamic> updateGroup(Req req) async {
       'id': group['id'],
       'type': b.containsKey('betType') ? str(b['betType']) : group['betType'],
       'amount': pick('betAmount'),
-      'inc': b['betType'] == 'Bidding Method' ? toDouble(b['minimumIncrement']) : null,
+      'inc': b['betType'] == 'Bidding Method'
+          ? toDouble(b['minimumIncrement'])
+          : null,
       'status': b.containsKey('status') ? str(b['status']) : group['status'],
       'w1': pick('winnerShare1'),
       'w2': pick('winnerShare2'),
@@ -141,6 +171,8 @@ Future<dynamic> deleteGroup(Req req) async {
   final (group, _) = await _ownedGroup(req);
   final id = group['id'] as String;
   final (refundedBets, totalRefunded) = await Db.tx((tx) async {
+    // Block concurrent bet placement until the refunds and deletes commit.
+    await lockGroups(tx, groupId: id);
     final refund = await refundOpenBets(
       tx,
       column: 'group',
@@ -167,62 +199,95 @@ String _sorted(String combination) => (combination.split('')..sort()).join();
 
 /// Shared core of `placeBet` / `placeMultipleBets`: validates, then debits the
 /// wallet, updates the group and records the bets in one transaction.
-Future<Map<String, dynamic>> _placeBets(Req req, List<String> combinations) async {
+Future<Map<String, dynamic>> _placeBets(
+  Req req,
+  List<String> combinations,
+) async {
   final b = req.body;
   final userId = req.meId;
   final pool = Db.pool;
 
-  final group = await pool.row('SELECT * FROM "Group" WHERE id = @id', {'id': str(b['groupId'])});
+  final group = await pool.row('SELECT * FROM "Group" WHERE id = @id', {
+    'id': str(b['groupId']),
+  });
   if (group == null) fail('Group not found', 404);
   final user = await findUser(pool, userId);
   if (user == null) fail('User not found', 404);
 
   final amount = toDouble(b['betAmount']);
-  if (amount == null || amount.isNaN || amount <= 0) {
+  if (amount == null || !amount.isFinite || amount <= 0) {
     fail('Bet amount must be a positive number');
   }
   final totalAmount = amount * combinations.length;
   final credits = user['credits'] as double;
   if (credits < totalAmount) {
-    fail(combinations.length == 1
-        ? 'Insufficient credits'
-        : 'Insufficient credits. You need RS${_n(totalAmount)} but only have RS${_n(credits)}');
+    fail(
+      combinations.length == 1
+          ? 'Insufficient credits'
+          : 'Insufficient credits. You need RS${_n(totalAmount)} but only have RS${_n(credits)}',
+    );
   }
 
   final match = await findMatch(pool, str(b['matchId']) ?? '');
   if (match == null) fail('Match not found', 404);
 
-  // betPolicy.validateBetContext
-  if (amount != group['betAmount']) fail('Bet amount must equal the configured group amount');
-  if (group['match'] != match['id']) fail('Betting group does not belong to the selected match');
-  if (group['status'] != 'Active') fail('Betting group is not active');
-  if (match['status'] != 'Active') fail('Match is not active for betting');
-  if (user['userType'] != 'Member' || user['memberOf'] == null || user['memberOf'] != match['club']) {
-    fail('Member does not belong to this matchs club', 403);
+  // betPolicy.validateBetContext. Checked here to fail fast, and again on
+  // the rows re-read under the group lock (they may have changed meanwhile).
+  void validate(Map<String, dynamic> group, Map<String, dynamic> match) {
+    if (amount != group['betAmount']) {
+      fail('Bet amount must equal the configured group amount');
+    }
+    if (group['match'] != match['id']) {
+      fail('Betting group does not belong to the selected match');
+    }
+    if (group['status'] != 'Active') fail('Betting group is not active');
+    if (match['status'] != 'Active') fail('Match is not active for betting');
+    if (user['userType'] != 'Member' ||
+        user['memberOf'] == null ||
+        user['memberOf'] != match['club']) {
+      fail('Member does not belong to this matchs club', 403);
+    }
   }
+
+  validate(group, match);
 
   for (final c in combinations) {
     if (!_combinationPattern.hasMatch(c)) {
-      fail(combinations.length == 1 ? 'Invalid combination' : 'Invalid combination: $c');
+      fail(
+        combinations.length == 1
+            ? 'Invalid combination'
+            : 'Invalid combination: $c',
+      );
     }
   }
 
   final groupId = group['id'] as String;
-  final betType = group['betType'] as String;
   final single = combinations.length == 1;
 
   return Db.tx((tx) async {
     // Lock the group row so two members can't grab the same First Better
     // combination at once.
-    await tx.exec('SELECT id FROM "Group" WHERE id = @id FOR UPDATE', {'id': groupId});
-    final fresh = await tx.row('SELECT * FROM "Group" WHERE id = @id', {'id': groupId});
+    await lockGroups(tx, groupId: groupId);
+    final fresh = await tx.row('SELECT * FROM "Group" WHERE id = @id', {
+      'id': groupId,
+    });
+    final freshMatch = await findMatch(tx, match['id'] as String);
+    if (fresh == null || freshMatch == null) {
+      fail('Group or match no longer exists', 404);
+    }
+    validate(fresh, freshMatch);
+    final betType = fresh['betType'] as String;
     final existing = await tx.rows(
       'SELECT better, combination FROM "Bet" WHERE "group" = @g',
       {'g': groupId},
     );
 
-    var master = List<String>.from(fresh!['CombinationsMaster'] as List? ?? const []);
-    final selected = List<String>.from(fresh['SelectedCombinations'] as List? ?? const []);
+    var master = List<String>.from(
+      fresh['CombinationsMaster'] as List? ?? const [],
+    );
+    final selected = List<String>.from(
+      fresh['SelectedCombinations'] as List? ?? const [],
+    );
     final seen = <String>{};
     final bets = <Map<String, dynamic>>[];
 
@@ -232,15 +297,23 @@ Future<Map<String, dynamic>> _placeBets(Req req, List<String> combinations) asyn
 
       if (betType == 'First Better') {
         if (existing.any((e) => _sorted(e['combination'] as String) == norm)) {
-          fail(single
-              ? 'Combination already taken. Please try another combination.'
-              : 'Combination $c already taken. Please try another combination.');
+          fail(
+            single
+                ? 'Combination already taken. Please try another combination.'
+                : 'Combination $c already taken. Please try another combination.',
+          );
         }
       } else if (betType == 'Multi Better') {
-        if (existing.any((e) => e['better'] == userId && _sorted(e['combination'] as String) == norm)) {
-          fail(single
-              ? 'You have already placed a bet on this combination.'
-              : 'You have already placed a bet on combination $c');
+        if (existing.any(
+          (e) =>
+              e['better'] == userId &&
+              _sorted(e['combination'] as String) == norm,
+        )) {
+          fail(
+            single
+                ? 'You have already placed a bet on this combination.'
+                : 'You have already placed a bet on combination $c',
+          );
         }
       }
 
@@ -310,7 +383,8 @@ Future<Map<String, dynamic>> _placeBets(Req req, List<String> combinations) asyn
   });
 }
 
-String _n(double v) => v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
+String _n(double v) =>
+    v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
 
 // POST /api/bets
 Future<dynamic> placeBet(Req req) async {
@@ -379,7 +453,9 @@ Future<dynamic> getMyBets(Req req) async {
     out['match'] = b['mTeam1'] == null
         ? null
         : {'_id': b['match'], 'team1': b['mTeam1'], 'team2': b['mTeam2']};
-    out['group'] = b['gBetType'] == null ? null : {'_id': b['group'], 'betType': b['gBetType']};
+    out['group'] = b['gBetType'] == null
+        ? null
+        : {'_id': b['group'], 'betType': b['gBetType']};
     return out;
   }).toList();
 }
@@ -402,18 +478,27 @@ Future<dynamic> getMyWinnings(Req req) async {
     'FROM "Winners" w LEFT JOIN "Match" m ON m.id = w.match LEFT JOIN "Group" g ON g.id = w."group" '
     'ORDER BY w."createdAt" DESC',
   );
-  bool mine(dynamic list) => list is List && list.any((e) => e is Map && e['user'] == req.meId);
+  bool mine(dynamic list) =>
+      list is List && list.any((e) => e is Map && e['user'] == req.meId);
   return all
-      .where((w) => mine(w['firstWinners']) || mine(w['secondWinners']) || mine(w['thirdWinners']))
+      .where(
+        (w) =>
+            mine(w['firstWinners']) ||
+            mine(w['secondWinners']) ||
+            mine(w['thirdWinners']),
+      )
       .map((w) {
-    final out = withId(w)
-      ..remove('mTeam1')
-      ..remove('mTeam2')
-      ..remove('gBetType');
-    out['match'] = w['mTeam1'] == null
-        ? null
-        : {'_id': w['match'], 'team1': w['mTeam1'], 'team2': w['mTeam2']};
-    out['group'] = w['gBetType'] == null ? null : {'_id': w['group'], 'betType': w['gBetType']};
-    return out;
-  }).toList();
+        final out = withId(w)
+          ..remove('mTeam1')
+          ..remove('mTeam2')
+          ..remove('gBetType');
+        out['match'] = w['mTeam1'] == null
+            ? null
+            : {'_id': w['match'], 'team1': w['mTeam1'], 'team2': w['mTeam2']};
+        out['group'] = w['gBetType'] == null
+            ? null
+            : {'_id': w['group'], 'betType': w['gBetType']};
+        return out;
+      })
+      .toList();
 }

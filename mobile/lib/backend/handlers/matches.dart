@@ -28,7 +28,9 @@ Future<void> updateMatchStatuses() async {
   }
 }
 
-Future<List<Map<String, dynamic>>> _withClub(List<Map<String, dynamic>> matches) async {
+Future<List<Map<String, dynamic>>> _withClub(
+  List<Map<String, dynamic>> matches,
+) async {
   final ids = matches.map((m) => m['club'] as String).toSet().toList();
   final clubs = ids.isEmpty
       ? <Map<String, dynamic>>[]
@@ -41,7 +43,9 @@ Future<List<Map<String, dynamic>>> _withClub(List<Map<String, dynamic>> matches)
     final club = byId[m['club']];
     return {
       ...withId(m),
-      'club': club == null ? null : {'_id': club['id'], 'clubName': club['clubName']},
+      'club': club == null
+          ? null
+          : {'_id': club['id'], 'clubName': club['clubName']},
     };
   }).toList();
 }
@@ -59,7 +63,9 @@ Future<dynamic> addMatch(Req req) async {
   String managerId;
 
   if (req.role == 'Admin') {
-    club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {'id': req.params['clubId']});
+    club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {
+      'id': req.params['clubId'],
+    });
     if (club == null) fail('Club not found', 404);
     managerId = club['user'] as String;
   } else if (req.role == 'Manager') {
@@ -74,13 +80,17 @@ Future<dynamic> addMatch(Req req) async {
       );
       if (club != null) {
         try {
-          await pool.exec('UPDATE "Club" SET "user" = @u WHERE id = @id',
-              {'u': req.meId, 'id': club['id']});
+          await pool.exec('UPDATE "Club" SET "user" = @u WHERE id = @id', {
+            'u': req.meId,
+            'id': club['id'],
+          });
         } catch (_) {}
       }
     }
     if (club == null) {
-      fail('Club not found for this manager. Please contact Admin to assign a club.');
+      fail(
+        'Club not found for this manager. Please contact Admin to assign a club.',
+      );
     }
     managerId = req.meId;
   } else {
@@ -129,7 +139,10 @@ Future<dynamic> addMatch(Req req) async {
 Future<Map<String, dynamic>> _editableMatch(Req req, String verb) async {
   final match = await findMatch(Db.pool, req.params['id']!);
   if (match == null) {
-    fail('Match not found or you do not have permission to $verb this match', 404);
+    fail(
+      'Match not found or you do not have permission to $verb this match',
+      404,
+    );
   }
   if (req.role != 'Admin' && match['manager'] != req.meId) {
     fail('Not authorized to $verb this match', 403);
@@ -165,6 +178,10 @@ Future<dynamic> getMatches(Req req) async {
 Future<dynamic> updateMatch(Req req) async {
   final match = await _editableMatch(req, 'edit');
   final b = req.body;
+  assertMatchStatusChange(
+    match,
+    b.containsKey('status') ? str(b['status']) : null,
+  );
   final updated = await Db.pool.row(
     'UPDATE "Match" SET team1 = @t1, team2 = @t2, "dateTime" = @dt:timestamp, status = @status '
     'WHERE id = @id RETURNING *',
@@ -172,7 +189,9 @@ Future<dynamic> updateMatch(Req req) async {
       'id': match['id'],
       't1': b.containsKey('team1') ? str(b['team1']) : match['team1'],
       't2': b.containsKey('team2') ? str(b['team2']) : match['team2'],
-      'dt': truthy(b['dateTime']) ? _parseDate(b['dateTime']) : match['dateTime'],
+      'dt': truthy(b['dateTime'])
+          ? _parseDate(b['dateTime'])
+          : match['dateTime'],
       'status': b.containsKey('status') ? str(b['status']) : match['status'],
     },
   );
@@ -183,7 +202,10 @@ Future<dynamic> updateMatch(Req req) async {
 Future<dynamic> getMatchById(Req req) async {
   final match = await findMatch(Db.pool, req.params['id']!);
   if (match == null) {
-    fail('Match not found or you do not have permission to view this match', 404);
+    fail(
+      'Match not found or you do not have permission to view this match',
+      404,
+    );
   }
   return (await _withClub([match])).first;
 }
@@ -229,6 +251,8 @@ Future<dynamic> deleteMatch(Req req) async {
   final id = match['id'] as String;
 
   final (refundedBets, totalRefunded) = await Db.tx((tx) async {
+    // Block concurrent bet placement until the refunds and deletes commit.
+    await lockGroups(tx, matchId: id);
     final refund = await refundOpenBets(
       tx,
       column: 'match',
@@ -247,7 +271,8 @@ Future<dynamic> deleteMatch(Req req) async {
   });
 
   return {
-    'message': 'Match and its groups, bets and results were deleted successfully',
+    'message':
+        'Match and its groups, bets and results were deleted successfully',
     'refundedBets': refundedBets,
     'totalRefunded': totalRefunded,
   };
@@ -263,7 +288,11 @@ Future<dynamic> getMatchesByClub(Req req) async {
 }
 
 /// Splits the leftover pot between admin and manager by their weights.
-(double, double) calculateHouseShares(double remaining, double admin, double manager) {
+(double, double) calculateHouseShares(
+  double remaining,
+  double admin,
+  double manager,
+) {
   if (remaining <= 0) return (0, 0);
   if (admin < 0 || manager < 0 || admin + manager <= 0) {
     fail('Admin and Manager share weights must be configured');
@@ -290,15 +319,15 @@ Future<dynamic> approveCredits(Req req) async {
     fail('Prize already distributed for this match');
   }
 
-  final club = await pool.row('SELECT "clubName" FROM "Club" WHERE id = @id', {'id': match['club']});
+  final club = await pool.row('SELECT "clubName" FROM "Club" WHERE id = @id', {
+    'id': match['club'],
+  });
   final clubName = club?['clubName'] ?? '';
   final teams = '${match['team1']} vs ${match['team2']}';
 
-  final groups = await pool.rows(
-    'SELECT * FROM "Group" WHERE match = @m ORDER BY "createdAt" ASC',
-    {'m': matchId},
+  final admin = await pool.row(
+    'SELECT * FROM "User" WHERE "userType" = \'Admin\' LIMIT 1',
   );
-  final admin = await pool.row('SELECT * FROM "User" WHERE "userType" = \'Admin\' LIMIT 1');
   final manager = await findUser(pool, match['manager'] as String);
 
   final summary = StringBuffer(
@@ -308,6 +337,13 @@ Future<dynamic> approveCredits(Req req) async {
   // Every balance change for the match happens in ONE transaction, so a
   // failure part-way never leaves credits half distributed.
   await Db.tx((tx) async {
+    // Lock the groups and read them under the lock, so no bet lands between
+    // reading the pot (totalBetAmount) and reading the bets.
+    await lockGroups(tx, matchId: matchId);
+    final groups = await tx.rows(
+      'SELECT * FROM "Group" WHERE match = @m ORDER BY "createdAt" ASC',
+      {'m': matchId},
+    );
     for (var i = 0; i < groups.length; i++) {
       final group = groups[i];
       final groupId = group['id'] as String;
@@ -316,7 +352,9 @@ Future<dynamic> approveCredits(Req req) async {
         'FROM "Bet" b LEFT JOIN "User" u ON u.id = b.better WHERE b."group" = @g',
         {'g': groupId},
       );
-      bets.sort((a, b) => (b['score'] as double).compareTo(a['score'] as double));
+      bets.sort(
+        (a, b) => (b['score'] as double).compareTo(a['score'] as double),
+      );
 
       // Rank by DISTINCT score so a missing tier stays empty.
       final distinct = bets.map((b) => b['score'] as double).toSet().toList()
@@ -325,12 +363,20 @@ Future<dynamic> approveCredits(Req req) async {
       final scores = [tier(0), tier(1), tier(2)];
       final winners = [
         for (final s in scores)
-          s == null ? <Map<String, dynamic>>[] : bets.where((b) => b['score'] == s).toList(),
+          s == null
+              ? <Map<String, dynamic>>[]
+              : bets.where((b) => b['score'] == s).toList(),
       ];
 
       final total = (group['totalBetAmount'] as double?) ?? 0;
-      final shares = [group['winnerShare1'], group['winnerShare2'], group['winnerShare3']];
-      final prizes = [for (final s in shares) total * ((s as double?) ?? 0) / 100];
+      final shares = [
+        group['winnerShare1'],
+        group['winnerShare2'],
+        group['winnerShare3'],
+      ];
+      final prizes = [
+        for (final s in shares) total * ((s as double?) ?? 0) / 100,
+      ];
 
       const places = ['1st', '2nd', '3rd'];
       const medals = ['🥇', '🥈', '🥉'];
@@ -341,9 +387,14 @@ Future<dynamic> approveCredits(Req req) async {
         final names = list.isEmpty
             ? 'No winners'
             : list
-                .map((w) => '${w['uFirstName'] ?? ''} (Combination: ${w['combination']}) - RS ${money(per)}')
-                .join('\n       ');
-        summary.write('\n${medals[t]} *${places[t]} Place (Score: ${_score(scores[t])}):*\n       $names\n');
+                  .map(
+                    (w) =>
+                        '${w['uFirstName'] ?? ''} (Combination: ${w['combination']}) - RS ${money(per)}',
+                  )
+                  .join('\n       ');
+        summary.write(
+          '\n${medals[t]} *${places[t]} Place (Score: ${_score(scores[t])}):*\n       $names\n',
+        );
 
         if (list.isNotEmpty && prizes[t] > 0) {
           for (final w in list) {
@@ -353,36 +404,47 @@ Future<dynamic> approveCredits(Req req) async {
               user: w['better'] as String,
               amount: per,
               type: 'Credit',
-              description: 'Winning amount (${places[t]} place) for $teams - group: $groupId',
+              description:
+                  'Winning amount (${places[t]} place) for $teams - group: $groupId',
             );
           }
         }
       }
 
-      final winnerIds = winners.expand((l) => l).map((b) => b['id'] as String).toList();
+      final winnerIds = winners
+          .expand((l) => l)
+          .map((b) => b['id'] as String)
+          .toList();
       final loserIds = bets
           .where((b) => !scores.contains(b['score']))
           .map((b) => b['id'] as String)
           .toList();
       if (winnerIds.isNotEmpty) {
-        await tx.exec('UPDATE "Bet" SET result = \'Win\' WHERE id = ANY(@ids:_text)', {'ids': winnerIds});
+        await tx.exec(
+          'UPDATE "Bet" SET result = \'Win\' WHERE id = ANY(@ids:_text)',
+          {'ids': winnerIds},
+        );
       }
       if (loserIds.isNotEmpty) {
-        await tx.exec('UPDATE "Bet" SET result = \'Loss\' WHERE id = ANY(@ids:_text)', {'ids': loserIds});
+        await tx.exec(
+          'UPDATE "Bet" SET result = \'Loss\' WHERE id = ANY(@ids:_text)',
+          {'ids': loserIds},
+        );
       }
 
       List<Map<String, dynamic>> record(int t) => [
-            for (final b in winners[t])
-              {
-                'user': b['better'],
-                'bet': b['id'],
-                'score': b['score'],
-                'amountWon': prizes[t] / (winners[t].isEmpty ? 1 : winners[t].length),
-                'combination': b['combination'],
-                'firstName': b['uFirstName'] ?? '',
-                'lastName': b['uLastName'] ?? '',
-              },
-          ];
+        for (final b in winners[t])
+          {
+            'user': b['better'],
+            'bet': b['id'],
+            'score': b['score'],
+            'amountWon':
+                prizes[t] / (winners[t].isEmpty ? 1 : winners[t].length),
+            'combination': b['combination'],
+            'firstName': b['uFirstName'] ?? '',
+            'lastName': b['uLastName'] ?? '',
+          },
+      ];
       await tx.exec(
         'INSERT INTO "Winners" (id, match, "group", "firstWinners", "secondWinners", "thirdWinners", "createdAt") '
         'VALUES (@id, @m, @g, @w1:jsonb, @w2:jsonb, @w3:jsonb, @now:timestamp)',
@@ -400,8 +462,11 @@ Future<dynamic> approveCredits(Req req) async {
       final remaining = total - prizes.reduce((a, b) => a + b);
       final adminWeight = (group['adminShare'] as double?) ?? 0;
       final managerWeight = (group['managerShare'] as double?) ?? 0;
-      final (adminShare, managerShare) =
-          calculateHouseShares(remaining, adminWeight, managerWeight);
+      final (adminShare, managerShare) = calculateHouseShares(
+        remaining,
+        adminWeight,
+        managerWeight,
+      );
 
       if (adminShare > 0 && admin != null) {
         await incrementCredits(tx, admin['id'] as String, adminShare);
@@ -410,7 +475,8 @@ Future<dynamic> approveCredits(Req req) async {
           user: admin['id'] as String,
           amount: adminShare,
           type: 'Credit',
-          description: 'Admin Share (weight ${_num(adminWeight)}) for $teams - group: $groupId',
+          description:
+              'Admin Share (weight ${_num(adminWeight)}) for $teams - group: $groupId',
         );
       }
       if (managerShare > 0 && manager != null) {
@@ -420,7 +486,8 @@ Future<dynamic> approveCredits(Req req) async {
           user: manager['id'] as String,
           amount: managerShare,
           type: 'Credit',
-          description: 'Manager Share (weight ${_num(managerWeight)}) for $teams - group: $groupId',
+          description:
+              'Manager Share (weight ${_num(managerWeight)}) for $teams - group: $groupId',
         );
       }
     }
@@ -432,7 +499,9 @@ Future<dynamic> approveCredits(Req req) async {
       'WHERE id = @id AND "prizeShareStatus" = false',
       {'id': matchId},
     );
-    if (claimed == 0) fail('Prize distribution already completed for this match', 409);
+    if (claimed == 0) {
+      fail('Prize distribution already completed for this match', 409);
+    }
   });
 
   summary.write(
@@ -454,7 +523,8 @@ Future<dynamic> approveCredits(Req req) async {
 String _score(double? s) => s == null ? '-' : _num(s);
 
 /// Prints whole doubles without a trailing `.0`, as JS would.
-String _num(double v) => v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
+String _num(double v) =>
+    v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
 
 // --- results ---------------------------------------------------------------
 
@@ -480,7 +550,12 @@ String _num(double v) => v == v.truncateToDouble() ? v.toInt().toString() : v.to
 
 /// Recomputes every bet's score for [matchId]: digits 1-7 index team 1's
 /// players, letters A-G index team 2's.
-Future<void> _calculateBetScores(Session s, String matchId, List<int> t1, List<int> t2) async {
+Future<void> _calculateBetScores(
+  Session s,
+  String matchId,
+  List<int> t1,
+  List<int> t2,
+) async {
   final bets = await s.rows(
     'SELECT id, combination FROM "Bet" WHERE match = @m',
     {'m': matchId},
@@ -512,7 +587,9 @@ Future<void> _calculateBetScores(Session s, String matchId, List<int> t1, List<i
 
 // GET /api/results/:id
 Future<dynamic> getResultById(Req req) async {
-  final result = await Db.pool.row('SELECT * FROM "Result" WHERE id = @id', {'id': req.params['id']});
+  final result = await Db.pool.row('SELECT * FROM "Result" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (result == null) fail('Result not found', 404);
   return withId(result);
 }
@@ -522,7 +599,14 @@ Future<dynamic> addResult(Req req) async {
   final match = await findMatch(Db.pool, str(req.body['matchId']) ?? '');
   if (match == null) fail('Match not found', 404);
   assertMatchOwnership(req.me, match);
-  final (t1, t2) = _normalizeScores(req.body['team1Scores'], req.body['team2Scores']);
+  assertResultEditable(match);
+  if (match['result'] != null) {
+    fail('This match already has a result; edit it instead');
+  }
+  final (t1, t2) = _normalizeScores(
+    req.body['team1Scores'],
+    req.body['team2Scores'],
+  );
 
   final result = await Db.tx((tx) async {
     final created = await tx.row(
@@ -542,12 +626,18 @@ Future<dynamic> addResult(Req req) async {
 
 // PUT /api/results/:id
 Future<dynamic> updateResult(Req req) async {
-  final (t1, t2) = _normalizeScores(req.body['team1Scores'], req.body['team2Scores']);
-  final result = await Db.pool.row('SELECT * FROM "Result" WHERE id = @id', {'id': req.params['id']});
+  final (t1, t2) = _normalizeScores(
+    req.body['team1Scores'],
+    req.body['team2Scores'],
+  );
+  final result = await Db.pool.row('SELECT * FROM "Result" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (result == null) fail('Result not found', 404);
   final match = await findMatch(Db.pool, result['match'] as String);
   if (match == null) fail('Match not found', 404);
   assertMatchOwnership(req.me, match);
+  assertResultEditable(match);
 
   final updated = await Db.tx((tx) async {
     final row = await tx.row(

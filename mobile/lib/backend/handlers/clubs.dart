@@ -3,35 +3,43 @@ import '../db.dart';
 
 /// Port of `backend/controllers/clubController.js`.
 
-Future<Map<String, Map<String, dynamic>>> _managersById(List<String> ids) async {
+Future<Map<String, Map<String, dynamic>>> _managersById(
+  List<String> ids,
+) async {
   if (ids.isEmpty) return {};
   final users = await Db.pool.rows(
     'SELECT id, "firstName", "lastName", email, "phoneNumber" FROM "User" WHERE id = ANY(@ids:_text)',
     {'ids': ids},
   );
-  return {for (final u in users) u['id'] as String: {...u, '_id': u['id']}};
+  return {
+    for (final u in users) u['id'] as String: {...u, '_id': u['id']},
+  };
 }
 
 Map<String, dynamic> _withManager(
   Map<String, dynamic> club,
   Map<String, Map<String, dynamic>> managers,
-) =>
-    {...withId(club), 'user': managers[club['user']]};
+) => {...withId(club), 'user': managers[club['user']]};
 
 // POST /api/clubs
 Future<dynamic> addClub(Req req) async {
   final b = req.body;
   const required = [
-    'clubName', 'managerFirstName', 'managerLastName', 'managerEmail',
-    'countryCode', 'managerPhone', 'managerShare', 'adminShare', 'managerPassword',
+    'clubName',
+    'managerFirstName',
+    'managerLastName',
+    'managerEmail',
+    'countryCode',
+    'managerPhone',
+    'managerPassword',
   ];
   if (required.any((k) => !truthy(b[k]))) fail('All fields are required.');
 
-  final managerShare = toDouble(b['managerShare']);
-  final adminShare = toDouble(b['adminShare']);
-  if (managerShare == null || adminShare == null) {
-    fail('Manager and admin shares must be numbers');
-  }
+  // A share of 0 is valid, so shares are checked as numbers, not truthiness.
+  final (managerShare, adminShare) = houseShares(
+    b['managerShare'],
+    b['adminShare'],
+  );
 
   final managerPhone = cleanPhone(b['managerPhone']);
   final managerEmail = b['managerEmail'].toString();
@@ -90,13 +98,17 @@ Future<dynamic> addClub(Req req) async {
 // GET /api/clubs
 Future<dynamic> getClubs(Req req) async {
   final clubs = await Db.pool.rows('SELECT * FROM "Club"');
-  final managers = await _managersById(clubs.map((c) => c['user'] as String).toList());
+  final managers = await _managersById(
+    clubs.map((c) => c['user'] as String).toList(),
+  );
   return clubs.map((c) => _withManager(c, managers)).toList();
 }
 
 // GET /api/clubs/:id
 Future<dynamic> getClubById(Req req) async {
-  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {'id': req.params['id']});
+  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (club == null) fail('Club not found', 404);
   return _withManager(club, await _managersById([club['user'] as String]));
 }
@@ -104,15 +116,21 @@ Future<dynamic> getClubById(Req req) async {
 // PUT /api/clubs/:id
 Future<dynamic> updateClub(Req req) async {
   final pool = Db.pool;
-  final club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {'id': req.params['id']});
+  final club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (club == null) fail('Club not found', 404);
 
   final b = req.body;
-  final managerEmail = truthy(b['managerEmail']) ? b['managerEmail'].toString() : null;
+  final managerEmail = truthy(b['managerEmail'])
+      ? b['managerEmail'].toString()
+      : null;
 
   Map<String, dynamic>? manager;
   if (managerEmail != null) {
-    manager = await pool.row('SELECT * FROM "User" WHERE email = @e', {'e': managerEmail});
+    manager = await pool.row('SELECT * FROM "User" WHERE email = @e', {
+      'e': managerEmail,
+    });
     manager ??= await pool.row(
       'INSERT INTO "User" (id, "firstName", "lastName", email, "phoneNumber", password, '
       '"userType", credits, "referralCount", "referralEarnings", "createdAt") '
@@ -129,8 +147,15 @@ Future<dynamic> updateClub(Req req) async {
     );
   }
 
+  // Missing/empty keeps the stored value; 0 is a real value.
+  bool given(String key) =>
+      b[key] != null && b[key].toString().trim().isNotEmpty;
+  final (nextManagerShare, nextAdminShare) = houseShares(
+    given('managerShare') ? b['managerShare'] : club['managerShare'],
+    given('adminShare') ? b['adminShare'] : club['adminShare'],
+  );
   double pick(String key) =>
-      truthy(b[key]) ? (toDouble(b[key]) ?? club[key] as double) : club[key] as double;
+      key == 'managerShare' ? nextManagerShare : nextAdminShare;
 
   final updated = await pool.row(
     'UPDATE "Club" SET "clubName" = @name, "managerFirstName" = @first, "managerLastName" = @last, '
@@ -138,7 +163,9 @@ Future<dynamic> updateClub(Req req) async {
     '"adminShare" = @as:float8, "user" = @user WHERE id = @id RETURNING *',
     {
       'id': club['id'],
-      'name': truthy(b['clubName']) ? b['clubName'].toString() : club['clubName'],
+      'name': truthy(b['clubName'])
+          ? b['clubName'].toString()
+          : club['clubName'],
       'first': manager?['firstName'] ?? club['managerFirstName'],
       'last': manager?['lastName'] ?? club['managerLastName'],
       'email': manager?['email'] ?? club['managerEmail'],
@@ -148,13 +175,18 @@ Future<dynamic> updateClub(Req req) async {
       'user': manager?['id'] ?? club['user'],
     },
   );
-  return {'message': 'Club updated successfully!', 'updatedClub': withId(updated!)};
+  return {
+    'message': 'Club updated successfully!',
+    'updatedClub': withId(updated!),
+  };
 }
 
 // DELETE /api/clubs/:id
 Future<dynamic> deleteClub(Req req) async {
   final pool = Db.pool;
-  final club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {'id': req.params['id']});
+  final club = await pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': req.params['id'],
+  });
   if (club == null) fail('Club not found', 404);
 
   final counts = await pool.row(

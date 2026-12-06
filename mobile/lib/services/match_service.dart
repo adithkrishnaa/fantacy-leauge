@@ -37,13 +37,22 @@ class MatchService {
     String? clubId,
   }) async {
     final path = clubId == null ? '/matches' : '/matches/Admin-club/$clubId';
-    final data = await _api.post(path, body: {
-      'team1': team1.trim(),
-      'team2': team2.trim(),
-      'dateTime': dateTime.toUtc().toIso8601String(),
-      'status': status,
-    }) as Map<String, dynamic>;
-    return GameMatch.fromJson(data);
+    final data = await _api.post(
+      path,
+      body: {
+        'team1': team1.trim(),
+        'team2': team2.trim(),
+        'dateTime': dateTime.toUtc().toIso8601String(),
+        'status': status,
+      },
+    ) as Map<String, dynamic>;
+    // The backend wraps it: { success, message, data: { match, notifications } }.
+    final inner = data['data'];
+    final match =
+        inner is Map<String, dynamic> && inner['match'] is Map<String, dynamic>
+        ? inner['match'] as Map<String, dynamic>
+        : data;
+    return GameMatch.fromJson(match);
   }
 
   /// `PUT /api/matches/:id`
@@ -54,12 +63,15 @@ class MatchService {
     DateTime? dateTime,
     String? status,
   }) async {
-    final data = await _api.put('/matches/$id', body: {
-      if (team1 != null) 'team1': team1.trim(),
-      if (team2 != null) 'team2': team2.trim(),
-      if (dateTime != null) 'dateTime': dateTime.toUtc().toIso8601String(),
-      'status': ?status,
-    }) as Map<String, dynamic>;
+    final data = await _api.put(
+      '/matches/$id',
+      body: {
+        if (team1 != null) 'team1': team1.trim(),
+        if (team2 != null) 'team2': team2.trim(),
+        if (dateTime != null) 'dateTime': dateTime.toUtc().toIso8601String(),
+        'status': ?status,
+      },
+    ) as Map<String, dynamic>;
     return GameMatch.fromJson(data);
   }
 
@@ -74,10 +86,10 @@ class MatchService {
     required Map<String, String> team1Players,
     required Map<String, String> team2Players,
   }) async {
-    final data = await _api.put('/matches/$id/update-players', body: {
-      'team1Players': team1Players,
-      'team2Players': team2Players,
-    }) as Map<String, dynamic>;
+    final data = await _api.put(
+      '/matches/$id/update-players',
+      body: {'team1Players': team1Players, 'team2Players': team2Players},
+    ) as Map<String, dynamic>;
     return GameMatch.fromJson(data);
   }
 
@@ -102,11 +114,14 @@ class MatchService {
     required List<int> team1Scores,
     required List<int> team2Scores,
   }) async {
-    final data = await _api.post('/results', body: {
-      'matchId': matchId,
-      'team1Scores': team1Scores,
-      'team2Scores': team2Scores,
-    }) as Map<String, dynamic>;
+    final data = await _api.post(
+      '/results',
+      body: {
+        'matchId': matchId,
+        'team1Scores': team1Scores,
+        'team2Scores': team2Scores,
+      },
+    ) as Map<String, dynamic>;
     return MatchResult.fromJson(data);
   }
 
@@ -117,11 +132,14 @@ class MatchService {
     required List<int> team1Scores,
     required List<int> team2Scores,
   }) async {
-    final data = await _api.put('/results/$resultId', body: {
-      'matchId': matchId,
-      'team1Scores': team1Scores,
-      'team2Scores': team2Scores,
-    }) as Map<String, dynamic>;
+    final data = await _api.put(
+      '/results/$resultId',
+      body: {
+        'matchId': matchId,
+        'team1Scores': team1Scores,
+        'team2Scores': team2Scores,
+      },
+    ) as Map<String, dynamic>;
     return MatchResult.fromJson(data);
   }
 

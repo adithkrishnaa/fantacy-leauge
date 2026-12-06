@@ -38,8 +38,7 @@ class Db {
     return uri.replace(queryParameters: params).toString();
   }
 
-  static Future<R> tx<R>(Future<R> Function(TxSession s) fn) =>
-      pool.runTx(fn);
+  static Future<R> tx<R>(Future<R> Function(TxSession s) fn) => pool.runTx(fn);
 }
 
 /// Small query helpers. `sql` uses named `@params`; annotate non-text values
@@ -62,10 +61,7 @@ extension SessionQueries on Session {
   }
 
   /// Runs a statement and returns the number of affected rows.
-  Future<int> exec(
-    String sql, [
-    Map<String, Object?> params = const {},
-  ]) async {
+  Future<int> exec(String sql, [Map<String, Object?> params = const {}]) async {
     final result = await execute(Sql.named(sql), parameters: params);
     return result.affectedRows;
   }

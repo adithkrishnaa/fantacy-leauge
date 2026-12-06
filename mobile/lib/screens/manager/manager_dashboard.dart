@@ -48,8 +48,16 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
 
   Future<void> _refresh() async {
     await context.read<AuthState>().refresh();
-    setState(() => _summary = _load());
-    await _summary;
+    // refresh() can sign the user out (401), which disposes this screen.
+    if (!mounted) return;
+    setState(() {
+      _summary = _load();
+    });
+    try {
+      await _summary;
+    } catch (_) {
+      // AsyncView shows the error; don't fail the pull-to-refresh future.
+    }
   }
 
   @override
@@ -68,17 +76,15 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
           children: [
             Text(
               user?.fullName ?? 'Manager',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
+              style: Theme.of(context).textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text(
               user?.memberOfName ?? 'Club manager',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 20),
             FutureBuilder<_ManagerSummary>(
@@ -144,9 +150,9 @@ class _ManagerDashboardState extends State<ManagerDashboard> {
             ActionTile(
               icon: Icons.account_balance_wallet_outlined,
               title: 'My wallet history',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const WalletScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const WalletScreen())),
             ),
           ],
         ),

@@ -132,8 +132,9 @@ class _GroupCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     group.betType,
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 StatusChip(group.status),
@@ -144,17 +145,15 @@ class _GroupCard extends StatelessWidget {
               spacing: 20,
               runSpacing: 8,
               children: [
-                _Metric(
-                  label: 'Entry',
-                  value: formatCredits(group.betAmount),
-                ),
+                _Metric(label: 'Entry', value: formatCredits(group.betAmount)),
                 _Metric(
                   label: 'Pot',
                   value: formatCredits(group.totalBetAmount),
                 ),
                 _Metric(
                   label: 'Prize split',
-                  value: '${group.winnerShare1.toStringAsFixed(0)}/'
+                  value:
+                      '${group.winnerShare1.toStringAsFixed(0)}/'
                       '${group.winnerShare2.toStringAsFixed(0)}/'
                       '${group.winnerShare3.toStringAsFixed(0)}',
                 ),
@@ -179,14 +178,15 @@ class _GroupCard extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: canBet
                         ? () async {
-                            final placed = await Navigator.of(context).push<bool>(
-                              MaterialPageRoute(
-                                builder: (_) => PlaceBetScreen(
-                                  group: group,
-                                  match: match,
-                                ),
-                              ),
-                            );
+                            final placed = await Navigator.of(context)
+                                .push<bool>(
+                                  MaterialPageRoute(
+                                    builder: (_) => PlaceBetScreen(
+                                      group: group,
+                                      match: match,
+                                    ),
+                                  ),
+                                );
                             if (placed == true) onChanged();
                           }
                         : null,
@@ -232,14 +232,12 @@ class _Metric extends StatelessWidget {
       children: [
         Text(
           label,
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
       ],
     );
   }

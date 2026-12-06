@@ -36,13 +36,15 @@ class TransactionService {
     required double amount,
     required String type,
     required String description,
-  }) =>
-      _api.post('/transactions', body: {
-        'user': userId,
-        'amount': amount,
-        'type': type,
-        'description': description,
-      });
+  }) => _api.post(
+    '/transactions',
+    body: {
+      'userId': userId,
+      'amount': amount,
+      'type': type,
+      'description': description,
+    },
+  );
 
   /// `DELETE /api/transactions/:id` (admin only)
   Future<void> remove(String id) => _api.delete('/transactions/$id');

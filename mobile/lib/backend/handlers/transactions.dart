@@ -7,7 +7,10 @@ import '../db.dart';
 Future<dynamic> addTransaction(Req req) async {
   final b = req.body;
   final amount = toDouble(b['amount']);
-  if (!truthy(b['userId']) || !truthy(b['amount']) || !truthy(b['type']) || amount == null) {
+  if (!truthy(b['userId']) ||
+      !truthy(b['amount']) ||
+      !truthy(b['type']) ||
+      amount == null) {
     fail('All required fields must be provided.');
   }
   final type = b['type'].toString();
@@ -16,7 +19,9 @@ Future<dynamic> addTransaction(Req req) async {
     user: b['userId'].toString(),
     amount: amount,
     type: type,
-    description: truthy(b['description']) ? b['description'].toString() : 'Transaction ($type)',
+    description: truthy(b['description'])
+        ? b['description'].toString()
+        : 'Transaction ($type)',
   );
   return {
     'success': true,

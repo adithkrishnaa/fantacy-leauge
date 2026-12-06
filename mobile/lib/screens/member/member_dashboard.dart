@@ -47,8 +47,16 @@ class _MemberDashboardState extends State<MemberDashboard> {
 
   Future<void> _refresh() async {
     await context.read<AuthState>().refresh();
-    setState(() => _matches = _load());
-    await _matches;
+    // refresh() can sign the user out (401), which disposes this screen.
+    if (!mounted) return;
+    setState(() {
+      _matches = _load();
+    });
+    try {
+      await _matches;
+    } catch (_) {
+      // AsyncView shows the error; don't fail the pull-to-refresh future.
+    }
   }
 
   @override
@@ -68,17 +76,15 @@ class _MemberDashboardState extends State<MemberDashboard> {
           children: [
             Text(
               'Hi ${user?.firstName ?? ''}',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
+              style: Theme.of(context).textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text(
               user?.memberOfName ?? 'No club assigned yet',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 16),
             _BalanceCard(credits: auth.credits),
@@ -100,24 +106,22 @@ class _MemberDashboardState extends State<MemberDashboard> {
             ActionTile(
               icon: Icons.account_balance_wallet_outlined,
               title: 'Wallet history',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const WalletScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const WalletScreen())),
             ),
             const SizedBox(height: 10),
             ActionTile(
               icon: Icons.card_giftcard_outlined,
               title: 'Refer & earn',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ReferralScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ReferralScreen())),
             ),
             const SizedBox(height: 24),
             Text(
               'Matches',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
+              style: Theme.of(context).textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -207,9 +211,9 @@ class _BalanceCard extends StatelessWidget {
                 Text(
                   formatCredits(credits),
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -243,8 +247,9 @@ class _MatchCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       match.title,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   StatusChip(match.status),

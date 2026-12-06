@@ -22,10 +22,12 @@ class MatchFormScreen extends StatefulWidget {
 
 class _MatchFormScreenState extends State<MatchFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _team1 =
-      TextEditingController(text: widget.match?.team1 ?? '');
-  late final TextEditingController _team2 =
-      TextEditingController(text: widget.match?.team2 ?? '');
+  late final TextEditingController _team1 = TextEditingController(
+    text: widget.match?.team1 ?? '',
+  );
+  late final TextEditingController _team2 = TextEditingController(
+    text: widget.match?.team2 ?? '',
+  );
 
   late DateTime _dateTime =
       widget.match?.dateTime ?? DateTime.now().add(const Duration(hours: 1));
@@ -41,11 +43,17 @@ class _MatchFormScreenState extends State<MatchFormScreen> {
     super.dispose();
   }
 
+  static DateTime _earliest(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
+
   Future<void> _pickDateTime() async {
     final date = await showDatePicker(
       context: context,
       initialDate: _dateTime,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      // An old match being edited must still be inside the picker's range.
+      firstDate: _earliest(
+        _dateTime,
+        DateTime.now().subtract(const Duration(days: 365)),
+      ),
       lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
     );
     if (date == null || !mounted) return;
@@ -102,9 +110,7 @@ class _MatchFormScreenState extends State<MatchFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.isEdit ? 'Edit match' : 'New match'),
-      ),
+      appBar: AppBar(title: Text(widget.isEdit ? 'Edit match' : 'New match')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -142,7 +148,7 @@ class _MatchFormScreenState extends State<MatchFormScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: _status,
                   decoration: const InputDecoration(labelText: 'Status'),
-                  items: _statuses
+                  items: {..._statuses, _status}
                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                       .toList(),
                   onChanged: (v) => setState(() => _status = v ?? 'Inactive'),
@@ -151,8 +157,8 @@ class _MatchFormScreenState extends State<MatchFormScreen> {
                 Text(
                   'Members can only bet while the match is Active.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 FilledButton(

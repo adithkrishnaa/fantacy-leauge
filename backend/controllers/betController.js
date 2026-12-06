@@ -1,7 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const prisma = require('../config/prisma');
 const { addToWhatsappQueue } = require('../services/queueService');
-const { validateBetContext } = require('../utils/betPolicy');
+const { validateBetContext, planBets, lockGroups } = require('../utils/betPolicy');
 
 // @desc    Place multiple new bets
 // @route   POST /api/bets/multiple
@@ -49,68 +49,35 @@ const placeMultipleBets = asyncHandler(async (req, res) => {
 
     validateBetContext({ amount, user, match, group });
 
-    const combinationRegex = /^[1-7A-G]{3}$/;
-    for (const comb of combinations) {
-      if (!combinationRegex.test(comb)) {
-        res.status(400);
-        throw new Error(`Invalid combination: ${comb}`);
-      }
-    }
+    // Fail fast on stale data; the authoritative checks repeat under the lock.
+    planBets({ group, existingBets: await prisma.bet.findMany({ where: { group: groupId } }), userId, combinations });
 
-    const existingBets = await prisma.bet.findMany({ where: { group: groupId } });
-
-    const betsToCreate = [];
-    const uniqueCombinations = new Set();
-    let updatedMaster = [...(group.CombinationsMaster || [])];
-    let updatedSelected = [...(group.SelectedCombinations || [])];
-
-    for (const comb of combinations) {
-      const newCombination = comb.split('').sort().join('');
-
-      if (uniqueCombinations.has(newCombination)) {
-        res.status(400);
-        throw new Error(`Duplicate combination detected: ${comb}`);
-      }
-      uniqueCombinations.add(newCombination);
-
-      const isInMasterCombinations = updatedMaster.includes(newCombination);
-
-      if (group.betType === 'First Better') {
-        const isCombinationTaken = existingBets.some(
-          (bet) => bet.combination.split('').sort().join('') === newCombination
-        );
-        if (isCombinationTaken) {
-          res.status(400);
-          throw new Error(`Combination ${comb} already taken. Please try another combination.`);
-        }
-      } else if (group.betType === 'Multi Better') {
-        const hasUserPlacedSameBet = existingBets.some(
-          (bet) => bet.better === userId &&
-            bet.combination.split('').sort().join('') === newCombination
-        );
-        if (hasUserPlacedSameBet) {
-          res.status(400);
-          throw new Error(`You have already placed a bet on combination ${comb}`);
-        }
-      }
-
-      if (group.betType === 'First Better' && isInMasterCombinations) {
-        updatedMaster = updatedMaster.filter(c => c !== newCombination);
-        updatedSelected.push(newCombination);
-      }
-
-      betsToCreate.push({
-        id: require('crypto').randomUUID(),
-        betAmount: amount,
-        match: matchId,
-        group: groupId,
-        better: userId,
-        combination: comb,
-      });
-    }
+    const betsToCreate = combinations.map((comb) => ({
+      id: require('crypto').randomUUID(),
+      betAmount: amount,
+      match: matchId,
+      group: groupId,
+      better: userId,
+      combination: comb,
+    }));
 
     const txnCode = `TXN-${Date.now()}-${Math.random().toString(36).substring(2,7)}`;
     const { updatedUser, transaction } = await prisma.$transaction(async (tx) => {
+      await lockGroups(tx, { groupId });
+      const lockedGroup = await tx.group.findUnique({ where: { id: groupId } });
+      const lockedMatch = await tx.match.findUnique({ where: { id: matchId } });
+      if (!lockedGroup || !lockedMatch) {
+        const error = new Error('Group or match no longer exists');
+        error.statusCode = 404;
+        throw error;
+      }
+      validateBetContext({ amount, user, match: lockedMatch, group: lockedGroup });
+      const { updatedMaster, updatedSelected } = planBets({
+        group: lockedGroup,
+        existingBets: await tx.bet.findMany({ where: { group: groupId } }),
+        userId,
+        combinations,
+      });
       const debited = await tx.user.updateMany({
         where: { id: userId, credits: { gte: totalAmount } },
         data: { credits: { decrement: totalAmount } }
@@ -243,50 +210,8 @@ const placeBet = asyncHandler(async (req, res) => {
 
     validateBetContext({ amount, user, match, group });
 
-    const combinationRegex = /^[1-7A-G]{3}$/;
-    if (!combinationRegex.test(combination)) {
-      res.status(400);
-      throw new Error('Invalid combination');
-    }
-
-    const existingBets = await prisma.bet.findMany({ where: { group: groupId } });
-    const newCombination = combination.split('').sort().join('');
-    let updatedMaster = [...(group.CombinationsMaster || [])];
-    let updatedSelected = [...(group.SelectedCombinations || [])];
-
-    const isInMasterCombinations = updatedMaster.includes(newCombination);
-
-    if (group.betType === 'First Better') {
-      const isCombinationTaken = existingBets.some(
-        (bet) => bet.combination.split('').sort().join('') === newCombination
-      );
-      if (isCombinationTaken) {
-        res.status(400);
-        throw new Error('Combination already taken. Please try another combination.');
-      }
-    } else if (group.betType === 'Multi Better') {
-      const hasUserPlacedSameBet = existingBets.some(
-        (bet) => bet.better === userId &&
-          bet.combination.split('').sort().join('') === newCombination
-      );
-      if (hasUserPlacedSameBet) {
-        res.status(400);
-        throw new Error('You have already placed a bet on this combination.');
-      }
-    }
-
-    let groupUpdate;
-    if (group.betType === 'First Better' && isInMasterCombinations) {
-      updatedMaster = updatedMaster.filter(c => c !== newCombination);
-      updatedSelected.push(newCombination);
-      groupUpdate = {
-        CombinationsMaster: updatedMaster,
-        SelectedCombinations: updatedSelected,
-        totalBetAmount: { increment: amount }
-      };
-    } else {
-      groupUpdate = { totalBetAmount: { increment: amount } };
-    }
+    // Fail fast on stale data; the authoritative checks repeat under the lock.
+    planBets({ group, existingBets: await prisma.bet.findMany({ where: { group: groupId } }), userId, combinations: [combination] });
 
     const betId = require('crypto').randomUUID();
     const betData = {
@@ -300,6 +225,24 @@ const placeBet = asyncHandler(async (req, res) => {
 
     const txnCode = `TXN-${Date.now()}-${Math.random().toString(36).substring(2,7)}`;
     const { bet, updatedUser, transaction } = await prisma.$transaction(async (tx) => {
+      await lockGroups(tx, { groupId });
+      const lockedGroup = await tx.group.findUnique({ where: { id: groupId } });
+      const lockedMatch = await tx.match.findUnique({ where: { id: matchId } });
+      if (!lockedGroup || !lockedMatch) {
+        const error = new Error('Group or match no longer exists');
+        error.statusCode = 404;
+        throw error;
+      }
+      validateBetContext({ amount, user, match: lockedMatch, group: lockedGroup });
+      const { updatedMaster, updatedSelected } = planBets({
+        group: lockedGroup,
+        existingBets: await tx.bet.findMany({ where: { group: groupId } }),
+        userId,
+        combinations: [combination],
+      });
+      const groupUpdate = lockedGroup.betType === 'First Better'
+        ? { CombinationsMaster: updatedMaster, SelectedCombinations: updatedSelected, totalBetAmount: { increment: amount } }
+        : { totalBetAmount: { increment: amount } };
       const debited = await tx.user.updateMany({
         where: { id: userId, credits: { gte: amount } },
         data: { credits: { decrement: amount } }

@@ -44,7 +44,9 @@ class _WalletScreenState extends State<WalletScreen> {
     return list;
   }
 
-  void _reload() => setState(() => _transactions = _load());
+  void _reload() => setState(() {
+    _transactions = _load();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +99,9 @@ class _TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final credit = transaction.isCredit;
-    final color = credit ? const Color(0xFF116A3E) : Theme.of(context).colorScheme.error;
+    final color = credit
+        ? const Color(0xFF116A3E)
+        : Theme.of(context).colorScheme.error;
 
     return Card(
       child: ListTile(

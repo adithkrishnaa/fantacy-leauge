@@ -3,8 +3,11 @@ import 'package:intl/intl.dart';
 
 import '../services/services.dart';
 
-final NumberFormat _currency =
-    NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
+final NumberFormat _currency = NumberFormat.currency(
+  locale: 'en_IN',
+  symbol: '₹',
+  decimalDigits: 2,
+);
 final DateFormat _dateTime = DateFormat('d MMM yyyy, h:mm a');
 final DateFormat _dateOnly = DateFormat('d MMM yyyy');
 
@@ -49,8 +52,9 @@ class MessageView extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 message!,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -99,26 +103,30 @@ class AsyncView<T> extends StatelessWidget {
       future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const _Scrollable(
+            child: Center(child: CircularProgressIndicator()),
+          );
         }
         if (snapshot.hasError) {
           final error = snapshot.error;
-          return MessageView(
-            icon: Icons.cloud_off_outlined,
-            title: 'Could not load',
-            message: error is ApiException
-                ? error.message
-                : error.toString(),
-            onRetry: onRetry,
+          return _Scrollable(
+            child: MessageView(
+              icon: Icons.cloud_off_outlined,
+              title: 'Could not load',
+              message: error is ApiException ? error.message : error.toString(),
+              onRetry: onRetry,
+            ),
           );
         }
         final data = snapshot.data as T;
         if (isEmpty?.call(data) ?? false) {
-          return MessageView(
-            icon: emptyIcon,
-            title: emptyTitle,
-            message: emptyMessage,
-            onRetry: onRetry,
+          return _Scrollable(
+            child: MessageView(
+              icon: emptyIcon,
+              title: emptyTitle,
+              message: emptyMessage,
+              onRetry: onRetry,
+            ),
           );
         }
         return builder(context, data);
@@ -160,11 +168,7 @@ class StatusChip extends StatelessWidget {
       ),
       child: Text(
         status,
-        style: TextStyle(
-          color: fg,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -244,8 +248,9 @@ class StatTile extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -332,4 +337,72 @@ Future<bool> confirm(
     ),
   );
   return result ?? false;
+}
+
+/// Dialling codes offered wherever a phone number is entered.
+const countryCodes = [
+  '+91',
+  '+94',
+  '+971',
+  '+966',
+  '+974',
+  '+968',
+  '+965',
+  '+973',
+  '+44',
+  '+1',
+];
+
+/// Country-code dropdown that sits to the left of a phone number field.
+class CountryCodeField extends StatelessWidget {
+  const CountryCodeField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final codes = countryCodes.contains(value)
+        ? countryCodes
+        : [value, ...countryCodes];
+    return SizedBox(
+      width: 104,
+      child: DropdownButtonFormField<String>(
+        initialValue: value,
+        decoration: const InputDecoration(labelText: 'Code'),
+        items: [
+          for (final code in codes)
+            DropdownMenuItem(value: code, child: Text(code)),
+        ],
+        onChanged: (v) => onChanged(v ?? '+91'),
+      ),
+    );
+  }
+}
+
+/// Fills the available space but stays scrollable, so a surrounding
+/// RefreshIndicator still works on loading, empty and error states.
+class _Scrollable extends StatelessWidget {
+  const _Scrollable({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: constraints.hasBoundedHeight ? constraints.maxHeight : 0,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 }

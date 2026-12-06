@@ -21,7 +21,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
     _stats = Services.auth.referralStats();
   }
 
-  void _reload() => setState(() => _stats = Services.auth.referralStats());
+  void _reload() => setState(() {
+    _stats = Services.auth.referralStats();
+  });
 
   Future<void> _copy(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
@@ -125,8 +127,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 const SizedBox(height: 24),
                 Text(
                   'Referred members',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (stats.referredUsers.isEmpty)

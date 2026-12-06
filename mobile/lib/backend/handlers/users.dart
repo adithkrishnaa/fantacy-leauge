@@ -1,7 +1,11 @@
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:postgres/postgres.dart';
 
+import '../../config/api_config.dart';
 import '../core.dart';
 import '../db.dart';
 
@@ -13,17 +17,54 @@ import '../db.dart';
 const _referralReward = 100.0;
 final _random = Random.secure();
 
-/// Session token for the embedded backend: the user id, prefixed so it can't
-/// be confused with a server-issued JWT.
+/// Session token for the embedded backend:
+/// `local.<userId>.<expiryMillis>.<HMAC-SHA256 signature>`.
+///
+/// The signing key is the database URL, so a token can't be forged or edited
+/// (e.g. swapping in a manager's id) without it. Anyone holding the APK has
+/// that URL anyway, which is why embedded builds must never be distributed.
 const tokenPrefix = 'local.';
-String tokenFor(String userId) => '$tokenPrefix$userId';
+const _tokenLifetime = Duration(days: 30); // same as the server's JWT
+
+String _sign(String payload) => base64Url
+    .encode(
+      Hmac(
+        sha256,
+        utf8.encode(ApiConfig.databaseUrl),
+      ).convert(utf8.encode(payload)).bytes,
+    )
+    .replaceAll('=', '');
+
+String tokenFor(String userId) {
+  final expires = DateTime.now().add(_tokenLifetime).millisecondsSinceEpoch;
+  final payload = '$userId.$expires';
+  return '$tokenPrefix$payload.${_sign(payload)}';
+}
+
+/// The user id in a valid, unexpired token; null otherwise.
+String? userIdFromToken(String? token) {
+  if (token == null || !token.startsWith(tokenPrefix)) return null;
+  final parts = token.substring(tokenPrefix.length).split('.');
+  if (parts.length != 3) return null;
+  final expires = int.tryParse(parts[1]);
+  if (expires == null || DateTime.now().millisecondsSinceEpoch > expires) {
+    return null;
+  }
+  final expected = _sign('${parts[0]}.${parts[1]}');
+  if (expected.length != parts[2].length) return null;
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) {
+    diff |= expected.codeUnitAt(i) ^ parts[2].codeUnitAt(i);
+  }
+  return diff == 0 ? parts[0] : null;
+}
 
 Future<String> _uniqueReferralCode(Session s) async {
   while (true) {
-    final code = List.generate(4, (_) => _random.nextInt(256))
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join()
-        .toUpperCase();
+    final code = List.generate(
+      4,
+      (_) => _random.nextInt(256),
+    ).map((b) => b.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
     final taken = await s.row(
       'SELECT id FROM "User" WHERE "referralCode" = @code',
       {'code': code},
@@ -32,7 +73,10 @@ Future<String> _uniqueReferralCode(Session s) async {
   }
 }
 
-Future<String?> _ensureReferralCode(Session s, Map<String, dynamic> user) async {
+Future<String?> _ensureReferralCode(
+  Session s,
+  Map<String, dynamic> user,
+) async {
   if (user['referralCode'] != null) return user['referralCode'] as String;
   final code = await _uniqueReferralCode(s);
   final updated = await s.exec(
@@ -96,11 +140,15 @@ Future<dynamic> registerUser(Req req) async {
   }
 
   final pool = Db.pool;
-  if (await pool.row('SELECT id FROM "User" WHERE "phoneNumber" = @p', {'p': phone}) != null) {
+  if (await pool.row('SELECT id FROM "User" WHERE "phoneNumber" = @p', {
+        'p': phone,
+      }) !=
+      null) {
     fail('Phone number already exists');
   }
   if (email != null &&
-      await pool.row('SELECT id FROM "User" WHERE email = @e', {'e': email}) != null) {
+      await pool.row('SELECT id FROM "User" WHERE email = @e', {'e': email}) !=
+          null) {
     fail('Email already exists');
   }
 
@@ -124,7 +172,9 @@ Future<dynamic> registerUser(Req req) async {
       firstName: firstName,
       lastName: lastName,
       email: email,
-      countryCode: str(b['countryCode']) ?? '+91',
+      countryCode: truthy(b['countryCode'])
+          ? b['countryCode'].toString()
+          : '+91',
       phoneNumber: phone,
       passwordHash: hash,
       referralCode: code,
@@ -144,7 +194,8 @@ Future<dynamic> registerUser(Req req) async {
         user: referredBy,
         amount: _referralReward,
         type: 'Credit',
-        description: 'Referral registration reward for ${'$firstName $lastName'.trim()}',
+        description:
+            'Referral registration reward for ${'$firstName $lastName'.trim()}',
       );
     }
     return created;
@@ -169,7 +220,8 @@ Future<dynamic> loginUser(Req req) async {
     'SELECT * FROM "User" WHERE "phoneNumber" = @p',
     {'p': phone},
   );
-  if (user == null || !await checkPassword(password, user['password'] as String)) {
+  if (user == null ||
+      !await checkPassword(password, user['password'] as String)) {
     fail('Invalid phone number or password', 401);
   }
   return {
@@ -192,16 +244,18 @@ Future<dynamic> changePassword(Req req) async {
     fail('Current password is incorrect');
   }
   if (next.isEmpty) fail('New password is required');
-  await Db.pool.exec(
-    'UPDATE "User" SET password = @pw WHERE id = @id',
-    {'pw': await hashPassword(next), 'id': req.meId},
-  );
+  await Db.pool.exec('UPDATE "User" SET password = @pw WHERE id = @id', {
+    'pw': await hashPassword(next),
+    'id': req.meId,
+  });
   return {'message': 'Password changed successfully'};
 }
 
 // GET /api/users
 Future<dynamic> getUsers(Req req) async {
-  final users = await Db.pool.rows('SELECT * FROM "User" ORDER BY "createdAt" DESC');
+  final users = await Db.pool.rows(
+    'SELECT * FROM "User" ORDER BY "createdAt" DESC',
+  );
   return users.map(publicUser).toList();
 }
 
@@ -220,17 +274,19 @@ Future<Map<String, dynamic>> _clubForManager(Req req) async {
     );
     if (club != null) {
       try {
-        await pool.exec(
-          'UPDATE "Club" SET "user" = @u WHERE id = @id',
-          {'u': req.meId, 'id': club['id']},
-        );
+        await pool.exec('UPDATE "Club" SET "user" = @u WHERE id = @id', {
+          'u': req.meId,
+          'id': club['id'],
+        });
       } catch (_) {
         // Best effort, as on the server.
       }
     }
   }
   if (club == null) {
-    fail('Club not found for this manager. Please contact Admin to assign a club.');
+    fail(
+      'Club not found for this manager. Please contact Admin to assign a club.',
+    );
   }
   return club;
 }
@@ -249,25 +305,30 @@ Future<Map<String, dynamic>> _memberByPhone(dynamic phoneNumber) async {
 Future<dynamic> addMember(Req req) async {
   final user = await _memberByPhone(req.body['phoneNumber']);
   final club = await _clubForManager(req);
-  await Db.pool.exec(
-    'UPDATE "User" SET "memberOf" = @c WHERE id = @id',
-    {'c': club['id'], 'id': user['id']},
-  );
+  if (user['memberOf'] != null && user['memberOf'] != club['id']) {
+    fail(
+      'This member already belongs to another club. Ask them to leave it, or ask an admin to move them.',
+      409,
+    );
+  }
+  await Db.pool.exec('UPDATE "User" SET "memberOf" = @c WHERE id = @id', {
+    'c': club['id'],
+    'id': user['id'],
+  });
   return {'message': 'Member added successfully'};
 }
 
 // POST /api/users/add-member/:clubId
 Future<dynamic> adminAddMember(Req req) async {
   final user = await _memberByPhone(req.body['phoneNumber']);
-  final club = await Db.pool.row(
-    'SELECT * FROM "Club" WHERE id = @id',
-    {'id': req.params['clubId']},
-  );
+  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': req.params['clubId'],
+  });
   if (club == null) fail('Club not found', 404);
-  await Db.pool.exec(
-    'UPDATE "User" SET "memberOf" = @c WHERE id = @id',
-    {'c': club['id'], 'id': user['id']},
-  );
+  await Db.pool.exec('UPDATE "User" SET "memberOf" = @c WHERE id = @id', {
+    'c': club['id'],
+    'id': user['id'],
+  });
   return {
     'message': 'Member added successfully',
     'memberId': user['id'],
@@ -275,7 +336,10 @@ Future<dynamic> adminAddMember(Req req) async {
   };
 }
 
-Future<Map<String, dynamic>> _registerInClub(Req req, Map<String, dynamic> club) async {
+Future<Map<String, dynamic>> _registerInClub(
+  Req req,
+  Map<String, dynamic> club,
+) async {
   final b = req.body;
   final email = _emailOrNull(b['email']);
   final phone = cleanPhone(b['phoneNumber']);
@@ -286,10 +350,14 @@ Future<Map<String, dynamic>> _registerInClub(Req req, Map<String, dynamic> club)
   }
   final pool = Db.pool;
   if (email != null &&
-      await pool.row('SELECT id FROM "User" WHERE email = @e', {'e': email}) != null) {
+      await pool.row('SELECT id FROM "User" WHERE email = @e', {'e': email}) !=
+          null) {
     fail('User already exists');
   }
-  if (await pool.row('SELECT id FROM "User" WHERE "phoneNumber" = @p', {'p': phone}) != null) {
+  if (await pool.row('SELECT id FROM "User" WHERE "phoneNumber" = @p', {
+        'p': phone,
+      }) !=
+      null) {
     fail('Phone number already exists');
   }
   return _insertUser(
@@ -315,10 +383,9 @@ Future<dynamic> registerMember(Req req) async {
 
 // POST /api/users/register-member/:clubId
 Future<dynamic> adminRegisterMember(Req req) async {
-  final club = await Db.pool.row(
-    'SELECT * FROM "Club" WHERE id = @id',
-    {'id': req.params['clubId']},
-  );
+  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': req.params['clubId'],
+  });
   if (club == null) fail('Club not found', 404);
   final user = await _registerInClub(req, club);
   return {
@@ -359,10 +426,9 @@ Future<dynamic> getMembers(Req req) async {
 
 // GET /api/users/members/:clubId
 Future<dynamic> getMembersByClub(Req req) async {
-  final club = await Db.pool.row(
-    'SELECT * FROM "Club" WHERE id = @id',
-    {'id': req.params['clubId']},
-  );
+  final club = await Db.pool.row('SELECT * FROM "Club" WHERE id = @id', {
+    'id': req.params['clubId'],
+  });
   if (club == null) fail('Club not found for this manager', 404);
   return _membersOf(club['id'] as String);
 }
@@ -370,19 +436,14 @@ Future<dynamic> getMembersByClub(Req req) async {
 Future<Map<String, dynamic>> _ownedMember(Req req) async {
   final member = await findUser(Db.pool, req.params['id']!);
   if (member == null) fail('Member not found', 404);
-  final managerClub =
-      req.role == 'Manager' ? await findClubOfManager(Db.pool, req.meId) : null;
+  final managerClub = req.role == 'Manager'
+      ? await findClubOfManager(Db.pool, req.meId)
+      : null;
   assertMemberOwnership(req.me, managerClub, member);
   return member;
 }
 
-double _creditAmount(Req req) {
-  final amount = toDouble(req.body['creditAmount']);
-  if (amount == null || amount.isNaN || amount <= 0) {
-    fail('Please enter a valid credit amount');
-  }
-  return amount;
-}
+double _creditAmount(Req req) => positiveAmount(req.body['creditAmount']);
 
 // PUT /api/users/add-credit/:id
 Future<dynamic> addCredit(Req req) async {
@@ -398,7 +459,8 @@ Future<dynamic> addCredit(Req req) async {
       user: member['id'] as String,
       amount: amount,
       type: 'Credit',
-      description: '₹${_jsNumber(req.body['creditAmount'])} Credited by Manager',
+      description:
+          '₹${_jsNumber(req.body['creditAmount'])} Credited by Manager',
     );
     return {'balance': updated!['credits'], 'txn': txn['id']};
   });
@@ -452,10 +514,9 @@ Future<dynamic> deductCredit(Req req) async {
 // PUT /api/users/remove-member/:id
 Future<dynamic> removeMember(Req req) async {
   final member = await _ownedMember(req);
-  await Db.pool.exec(
-    'UPDATE "User" SET "memberOf" = NULL WHERE id = @id',
-    {'id': member['id']},
-  );
+  await Db.pool.exec('UPDATE "User" SET "memberOf" = NULL WHERE id = @id', {
+    'id': member['id'],
+  });
   return {'message': 'Member removed successfully'};
 }
 
@@ -519,7 +580,9 @@ Future<dynamic> sendWhatsAppInvite(Req req) async {
       ? await _ensureReferralCode(Db.pool, user)
       : user['referralCode'];
   final phone = cleanPhone(req.body['phoneNumber']);
-  if (!RegExp(r'^\d{10,15}$').hasMatch(phone)) fail('Invalid phone number format');
+  if (!RegExp(r'^\d{10,15}$').hasMatch(phone)) {
+    fail('Invalid phone number format');
+  }
   final link = 'https://fantacyleauge.com/register?ref=$code';
   return {
     'success': true,

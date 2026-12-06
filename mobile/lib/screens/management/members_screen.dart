@@ -11,10 +11,14 @@ import '../member/wallet_screen.dart';
 /// [clubId] is set by admins to scope to one club; a manager's own club is
 /// implied by the endpoint.
 class MembersScreen extends StatefulWidget {
-  const MembersScreen({super.key, this.clubId, this.title});
+  const MembersScreen({super.key, this.clubId, this.title, this.canAdd = true});
 
   final String? clubId;
   final String? title;
+
+  /// False for the admin's cross-club list: adding a member needs a club,
+  /// and that list has none.
+  final bool canAdd;
 
   @override
   State<MembersScreen> createState() => _MembersScreenState();
@@ -30,53 +34,53 @@ class _MembersScreenState extends State<MembersScreen> {
     _members = Services.clubs.members(clubId: widget.clubId);
   }
 
-  void _reload() => setState(
-        () => _members = Services.clubs.members(clubId: widget.clubId),
-      );
+  void _reload() => setState(() {
+    _members = Services.clubs.members(clubId: widget.clubId);
+  });
 
   Future<void> _adjustCredit(AppUser member, {required bool add}) async {
-    final controller = TextEditingController();
     final amount = await showDialog<double>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(add ? 'Add credits' : 'Deduct credits'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${member.fullName} · ${formatCredits(member.credits)}'),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Amount',
-                prefixText: '₹ ',
+      builder: (context) => _ControllerDialog(
+        builder: (context, controller) => AlertDialog(
+          title: Text(add ? 'Add credits' : 'Deduct credits'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${member.fullName} · ${formatCredits(member.credits)}'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Amount',
+                  prefixText: '₹ ',
+                ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final value = double.tryParse(controller.text.trim());
+                if (value == null || value <= 0) return;
+                Navigator.pop(context, value);
+              },
+              child: Text(add ? 'Add' : 'Deduct'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = double.tryParse(controller.text.trim());
-              if (value == null || value <= 0) return;
-              Navigator.pop(context, value);
-            },
-            child: Text(add ? 'Add' : 'Deduct'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
     if (amount == null) return;
 
     try {
@@ -118,46 +122,48 @@ class _MembersScreenState extends State<MembersScreen> {
   }
 
   Future<void> _addExisting() async {
-    final controller = TextEditingController();
     final phone = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add existing member'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter the phone number of a registered member to add them to '
-              'this club.',
+      builder: (context) => _ControllerDialog(
+        builder: (context, controller) => AlertDialog(
+          title: const Text('Add existing member'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter the phone number of a registered member to add them to '
+                'this club.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone number'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone number'),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('Add'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Add'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
     if (phone == null || phone.isEmpty) return;
 
     try {
-      await Services.clubs
-          .addExistingMember(phoneNumber: phone, clubId: widget.clubId);
+      await Services.clubs.addExistingMember(
+        phoneNumber: phone,
+        clubId: widget.clubId,
+      );
       if (!mounted) return;
       showSnack(context, 'Member added');
       _reload();
@@ -180,35 +186,37 @@ class _MembersScreenState extends State<MembersScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title ?? 'Members')),
-      floatingActionButton: PopupMenuButton<String>(
-        onSelected: (v) {
-          if (v == 'existing') _addExisting();
-          if (v == 'new') _registerNew();
-        },
-        itemBuilder: (context) => const [
-          PopupMenuItem(
-            value: 'new',
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.person_add_outlined),
-              title: Text('Register new member'),
+      floatingActionButton: !widget.canAdd
+          ? null
+          : PopupMenuButton<String>(
+              onSelected: (v) {
+                if (v == 'existing') _addExisting();
+                if (v == 'new') _registerNew();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'new',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.person_add_outlined),
+                    title: Text('Register new member'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'existing',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.group_add_outlined),
+                    title: Text('Add existing by phone'),
+                  ),
+                ),
+              ],
+              child: FloatingActionButton.extended(
+                onPressed: null,
+                icon: const Icon(Icons.add),
+                label: const Text('Add member'),
+              ),
             ),
-          ),
-          PopupMenuItem(
-            value: 'existing',
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.group_add_outlined),
-              title: Text('Add existing by phone'),
-            ),
-          ),
-        ],
-        child: FloatingActionButton.extended(
-          onPressed: null,
-          icon: const Icon(Icons.add),
-          label: const Text('Add member'),
-        ),
-      ),
       body: Column(
         children: [
           Padding(
@@ -236,10 +244,12 @@ class _MembersScreenState extends State<MembersScreen> {
                   final filtered = _query.isEmpty
                       ? members
                       : members
-                          .where((m) =>
-                              m.fullName.toLowerCase().contains(_query) ||
-                              m.phoneNumber.contains(_query))
-                          .toList();
+                            .where(
+                              (m) =>
+                                  m.fullName.toLowerCase().contains(_query) ||
+                                  m.phoneNumber.contains(_query),
+                            )
+                            .toList();
 
                   if (filtered.isEmpty) {
                     return const MessageView(
@@ -395,11 +405,11 @@ class _RegisterMemberScreenState extends State<_RegisterMemberScreen> {
                       child: TextFormField(
                         controller: _firstName,
                         textCapitalization: TextCapitalization.words,
-                        decoration:
-                            const InputDecoration(labelText: 'First name'),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'Required'
-                            : null,
+                        decoration: const InputDecoration(
+                          labelText: 'First name',
+                        ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -407,8 +417,9 @@ class _RegisterMemberScreenState extends State<_RegisterMemberScreen> {
                       child: TextFormField(
                         controller: _lastName,
                         textCapitalization: TextCapitalization.words,
-                        decoration:
-                            const InputDecoration(labelText: 'Last name'),
+                        decoration: const InputDecoration(
+                          labelText: 'Last name',
+                        ),
                       ),
                     ),
                   ],
@@ -417,21 +428,9 @@ class _RegisterMemberScreenState extends State<_RegisterMemberScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      width: 104,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _countryCode,
-                        decoration: const InputDecoration(labelText: 'Code'),
-                        items: const [
-                          DropdownMenuItem(value: '+91', child: Text('+91')),
-                          DropdownMenuItem(value: '+971', child: Text('+971')),
-                          DropdownMenuItem(value: '+966', child: Text('+966')),
-                          DropdownMenuItem(value: '+974', child: Text('+974')),
-                          DropdownMenuItem(value: '+968', child: Text('+968')),
-                        ],
-                        onChanged: (v) =>
-                            setState(() => _countryCode = v ?? '+91'),
-                      ),
+                    CountryCodeField(
+                      value: _countryCode,
+                      onChanged: (code) => setState(() => _countryCode = code),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -441,8 +440,9 @@ class _RegisterMemberScreenState extends State<_RegisterMemberScreen> {
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
                         ],
-                        decoration:
-                            const InputDecoration(labelText: 'Phone number'),
+                        decoration: const InputDecoration(
+                          labelText: 'Phone number',
+                        ),
                         validator: (v) => (v == null || v.trim().length < 7)
                             ? 'Enter a valid number'
                             : null,
@@ -454,15 +454,17 @@ class _RegisterMemberScreenState extends State<_RegisterMemberScreen> {
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
-                  decoration:
-                      const InputDecoration(labelText: 'Email (optional)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Email (optional)',
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _password,
                   decoration: const InputDecoration(labelText: 'Password'),
-                  validator: (v) =>
-                      (v == null || v.length < 6) ? 'At least 6 characters' : null,
+                  validator: (v) => (v == null || v.length < 6)
+                      ? 'At least 6 characters'
+                      : null,
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
@@ -482,4 +484,30 @@ class _RegisterMemberScreenState extends State<_RegisterMemberScreen> {
       ),
     );
   }
+}
+
+/// Owns a [TextEditingController] for a dialog and disposes it only when the
+/// dialog widget itself is gone, i.e. after its closing animation. Disposing
+/// it right after `showDialog` returns crashes the still-animating TextField.
+class _ControllerDialog extends StatefulWidget {
+  const _ControllerDialog({required this.builder});
+
+  final Widget Function(BuildContext context, TextEditingController controller)
+  builder;
+
+  @override
+  State<_ControllerDialog> createState() => _ControllerDialogState();
+}
+
+class _ControllerDialogState extends State<_ControllerDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _controller);
 }

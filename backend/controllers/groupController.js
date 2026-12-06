@@ -1,6 +1,8 @@
 const asyncHandler = require('express-async-handler');
 const prisma = require('../config/prisma');
 const { assertMatchOwnership } = require('../utils/ownershipPolicy');
+const { lockGroups } = require('../utils/betPolicy');
+const { assertWinnerShares } = require('../utils/moneyPolicy');
 
 // @desc    Create a new group
 // @route   POST /api/groups
@@ -19,6 +21,8 @@ const createGroup = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Minimum increment is required for Bidding Method');
   }
+
+  assertWinnerShares(winnerShare1, winnerShare2, winnerShare3);
 
   const club = await prisma.club.findUnique({ where: { id: match.club } });
   if (!club) {
@@ -96,6 +100,12 @@ const updateGroup = asyncHandler(async (req, res) => {
     throw new Error('Minimum increment is required for Bidding Method');
   }
 
+  assertWinnerShares(
+    winnerShare1 !== undefined ? winnerShare1 : group.winnerShare1,
+    winnerShare2 !== undefined ? winnerShare2 : group.winnerShare2,
+    winnerShare3 !== undefined ? winnerShare3 : group.winnerShare3,
+  );
+
   const club = await prisma.club.findUnique({ where: { id: match.club } });
 
   const updatedGroup = await prisma.group.update({
@@ -142,6 +152,8 @@ const deleteGroup = asyncHandler(async (req, res) => {
   let refundedBets = 0;
 
   await prisma.$transaction(async (tx) => {
+    // Block concurrent bet placement until the refunds and deletes commit.
+    await lockGroups(tx, { groupId });
     const openBets = await tx.bet.findMany({
       where: { group: groupId, result: null },
       select: { better: true, betAmount: true },

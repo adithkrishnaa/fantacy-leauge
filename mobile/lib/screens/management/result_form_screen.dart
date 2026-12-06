@@ -27,10 +27,14 @@ class _ResultFormScreenState extends State<ResultFormScreen> {
   static const List<String> _team2Symbols = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
   final _formKey = GlobalKey<FormState>();
-  final List<TextEditingController> _team1 =
-      List.generate(_slots, (_) => TextEditingController());
-  final List<TextEditingController> _team2 =
-      List.generate(_slots, (_) => TextEditingController());
+  final List<TextEditingController> _team1 = List.generate(
+    _slots,
+    (_) => TextEditingController(),
+  );
+  final List<TextEditingController> _team2 = List.generate(
+    _slots,
+    (_) => TextEditingController(),
+  );
 
   bool _loading = false;
   bool _busy = false;
@@ -58,6 +62,14 @@ class _ResultFormScreenState extends State<ResultFormScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    for (final c in [..._team1, ..._team2]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
   void _fill(List<TextEditingController> controllers, List<int> scores) {
     for (var i = 0; i < controllers.length && i < scores.length; i++) {
       controllers[i].text = '${scores[i]}';
@@ -69,6 +81,16 @@ class _ResultFormScreenState extends State<ResultFormScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    // The form sits in a lazy ListView, so fields scrolled out of view are not
+    // validated by the Form. Check every score explicitly.
+    final missing = [
+      ..._team1,
+      ..._team2,
+    ].any((c) => int.tryParse(c.text.trim()) == null);
+    if (missing) {
+      showSnack(context, 'Enter all 7 scores for both teams', isError: true);
+      return;
+    }
     setState(() => _busy = true);
     try {
       final team1 = _values(_team1);
@@ -123,8 +145,8 @@ class _ResultFormScreenState extends State<ResultFormScreen> {
                 'Enter seven scores for each team. These are the slots members '
                 'bet on.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 20),
               _ScoreSection(
@@ -176,9 +198,7 @@ class _ScoreSection extends StatelessWidget {
       children: [
         Text(
           title,
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
+          style: Theme.of(context).textTheme.titleMedium
               ?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 10),
@@ -208,9 +228,7 @@ class _ScoreSection extends StatelessWidget {
                   child: TextFormField(
                     controller: controllers[i],
                     keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     decoration: const InputDecoration(
                       hintText: 'Score',
                       isDense: true,

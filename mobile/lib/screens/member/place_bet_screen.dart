@@ -146,7 +146,8 @@ class _PlaceBetScreenState extends State<PlaceBetScreen> {
     final ok = await confirm(
       context,
       title: _slip.length == 1 ? 'Place bet' : 'Place ${_slip.length} bets',
-      message: '${_slip.join(', ')}\n\n'
+      message:
+          '${_slip.join(', ')}\n\n'
           'Total stake ${formatCredits(_totalCost)} will be debited from '
           'your credits.',
       confirmLabel: 'Place',
@@ -239,8 +240,9 @@ class _PlaceBetScreenState extends State<PlaceBetScreen> {
                   const SizedBox(height: 20),
                   Text(
                     'Your combination',
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -296,26 +298,25 @@ class _PlaceBetScreenState extends State<PlaceBetScreen> {
                     const SizedBox(height: 24),
                     Text(
                       'Bet slip (${_slip.length})',
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     ..._slip.asMap().entries.map(
-                          (entry) => Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: ListTile(
-                              title: CombinationChips(entry.value),
-                              subtitle:
-                                  Text(formatCredits(widget.group.betAmount)),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.close),
-                                onPressed: () => setState(
-                                  () => _slip.removeAt(entry.key),
-                                ),
-                              ),
-                            ),
+                      (entry) => Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          title: CombinationChips(entry.value),
+                          subtitle: Text(formatCredits(widget.group.betAmount)),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () =>
+                                setState(() => _slip.removeAt(entry.key)),
                           ),
                         ),
+                      ),
+                    ),
                   ],
                   if (blocked.isNotEmpty && widget.group.isFirstBetter) ...[
                     const SizedBox(height: 16),
@@ -331,10 +332,12 @@ class _PlaceBetScreenState extends State<PlaceBetScreen> {
                       runSpacing: 6,
                       children: blocked
                           .take(40)
-                          .map((c) => Chip(
-                                label: Text(c),
-                                visualDensity: VisualDensity.compact,
-                              ))
+                          .map(
+                            (c) => Chip(
+                              label: Text(c),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          )
                           .toList(),
                     ),
                   ],
@@ -475,7 +478,9 @@ class _SubmitBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
       ),
       child: Row(
         children: [
@@ -491,8 +496,9 @@ class _SubmitBar extends StatelessWidget {
               ),
               Text(
                 formatCredits(total),
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
