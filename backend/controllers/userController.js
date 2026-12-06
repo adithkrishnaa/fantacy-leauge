@@ -8,7 +8,7 @@ const axios = require('axios');
 const { addToWhatsappQueue } = require('../services/queueService');
 const { generateUniqueReferralCode, ensureUserReferralCode } = require('../utils/referralCode');
 const { assertMemberOwnership } = require('../utils/ownershipPolicy');
-const { applyRegistrationReferralReward, REFERRAL_REWARD_CAP, REFERRAL_REGISTRATION_REWARD } = require('../utils/referralReward');
+const { applyRegistrationReferralReward, referralClubOf, REFERRAL_REWARD_CAP, REFERRAL_REGISTRATION_REWARD } = require('../utils/referralReward');
 const { parsePositiveAmount } = require('../utils/moneyPolicy');
 
 // @desc    Register new user
@@ -28,13 +28,20 @@ const registerUser = asyncHandler(async (req, res) => {
   }
 
   let referredBy = null;
+  // A referred sign-up joins the referrer's club straight away, so they can
+  // bet without waiting for a manager to add them.
+  let referralClub = null;
   if (referralCode) {
-    const referrer = await prisma.user.findFirst({ where: { referralCode, userType: 'Member' } });
+    const referrer = await prisma.user.findFirst({
+      where: { referralCode, userType: 'Member' },
+      include: { Club_User_memberOfToClub: { select: { id: true, clubName: true } } },
+    });
     if (!referrer) {
       res.status(400);
       throw new Error('Invalid referral code');
     }
     referredBy = referrer.id;
+    referralClub = referralClubOf(referrer);
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
@@ -53,6 +60,7 @@ const registerUser = asyncHandler(async (req, res) => {
         password: hashedPassword,
         referralCode: newUserReferralCode,
         referredBy: referredBy || null,
+        memberOf: referralClub ? referralClub.id : null,
         userType: 'Member',
       }
     });
@@ -81,8 +89,10 @@ Thank you for registering with Fantasy League 7! We're excited to have you on bo
 🔑 Password: ${password} (Keep this secure)
 
 ℹ️ *Next Steps:*
-- The admin has been notified about your registration
-- You'll soon be added to a club where you can participate in matches
+${referralClub
+  ? `- You've joined the club *${referralClub.clubName}* and can take part in its matches right away`
+  : `- The admin has been notified about your registration
+- You'll soon be added to a club where you can participate in matches`}
 - Explore the platform at https://fantacyleauge.com
 
 📌 *Important:*
@@ -116,7 +126,9 @@ A new user has registered on Fantasy League 7:
           minute: '2-digit'
         })}
 
-Please add this user to an appropriate club at your earliest convenience.
+${referralClub
+  ? `🏟️ *Club:* ${referralClub.clubName} (joined through a referral)`
+  : 'Please add this user to an appropriate club at your earliest convenience.'}
 
         `.trim();
 

@@ -68,3 +68,13 @@ test('the cap defaults to 10 and reads a non-negative integer override', () => {
 test('does not deduct a referral commission from later winnings', () => {
   assert.equal(calculateReferralWinCommission(1000), 0);
 });
+
+test('referralClubOf puts a referred sign-up in the referrer\'s club', () => {
+  const { referralClubOf } = require('../utils/referralReward');
+  assert.deepEqual(
+    referralClubOf({ id: 'r1', Club_User_memberOfToClub: { id: 'c1', clubName: 'Tigers' } }),
+    { id: 'c1', clubName: 'Tigers' },
+  );
+  assert.equal(referralClubOf({ id: 'r1', Club_User_memberOfToClub: null }), null);
+  assert.equal(referralClubOf(null), null);
+});

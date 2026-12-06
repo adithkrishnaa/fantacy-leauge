@@ -161,13 +161,17 @@ Future<dynamic> registerUser(Req req) async {
   }
 
   String? referrerId;
+  // A referred sign-up joins the referrer's club straight away, so they can
+  // bet without waiting for a manager to add them.
+  String? referralClub;
   if (truthy(referral)) {
     final referrer = await pool.row(
-      'SELECT id FROM "User" WHERE "referralCode" = @c AND "userType" = \'Member\'',
+      'SELECT id, "memberOf" FROM "User" WHERE "referralCode" = @c AND "userType" = \'Member\'',
       {'c': referral},
     );
     if (referrer == null) fail('Invalid referral code');
     referrerId = referrer['id'] as String;
+    referralClub = referrer['memberOf'] as String?;
   }
   final referredBy = referrerId;
 
@@ -187,6 +191,7 @@ Future<dynamic> registerUser(Req req) async {
       passwordHash: hash,
       referralCode: code,
       referredBy: referredBy,
+      memberOf: referralClub,
     );
     if (referredBy != null) {
       // One conditional UPDATE, so concurrent sign-ups can't both slip under
