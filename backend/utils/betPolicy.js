@@ -30,7 +30,7 @@ const planBets = ({ group, existingBets, userId, combinations }) => {
   const seen = new Set();
 
   for (const comb of combinations) {
-    if (typeof comb !== 'string' || !combinationRegex.test(comb)) {
+    if (typeof comb !== 'string' || !combinationRegex.test(comb) || new Set(comb).size !== 3) {
       reject(`Invalid combination: ${comb}`);
     }
     const key = canonical(comb);

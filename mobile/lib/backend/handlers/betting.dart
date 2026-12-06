@@ -79,7 +79,7 @@ Future<dynamic> createGroup(Req req) async {
     {
       'id': newId(),
       'type': betType,
-      'amount': _requiredDouble(b['betAmount'], 'Bet amount'),
+      'amount': positiveAmount(b['betAmount'], 'Bet amount must be a positive number'),
       'inc': betType == 'Bidding Method'
           ? toDouble(b['minimumIncrement'])
           : null,
@@ -151,7 +151,9 @@ Future<dynamic> updateGroup(Req req) async {
     {
       'id': group['id'],
       'type': b.containsKey('betType') ? str(b['betType']) : group['betType'],
-      'amount': pick('betAmount'),
+      'amount': b.containsKey('betAmount')
+          ? positiveAmount(b['betAmount'], 'Bet amount must be a positive number')
+          : group['betAmount'],
       'inc': b['betType'] == 'Bidding Method'
           ? toDouble(b['minimumIncrement'])
           : null,
@@ -252,7 +254,7 @@ Future<Map<String, dynamic>> _placeBets(
   validate(group, match);
 
   for (final c in combinations) {
-    if (!_combinationPattern.hasMatch(c)) {
+    if (!_combinationPattern.hasMatch(c) || c.split('').toSet().length != 3) {
       fail(
         combinations.length == 1
             ? 'Invalid combination'

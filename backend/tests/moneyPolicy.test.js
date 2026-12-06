@@ -58,6 +58,9 @@ test('planBets lets different members share a Multi Better combination but not t
 
 test('planBets rejects invalid and duplicate combinations', () => {
   assert.throws(() => planBets({ group: firstBetter, existingBets: [], userId: 'u1', combinations: ['12H'] }), /Invalid/);
+  for (const repeated of ['11A', 'AAA', 'G7G']) {
+    assert.throws(() => planBets({ group: firstBetter, existingBets: [], userId: 'u1', combinations: [repeated] }), /Invalid/);
+  }
   assert.throws(() => planBets({ group: firstBetter, existingBets: [], userId: 'u1', combinations: ['123', '231'] }), /Duplicate/);
 });
 
