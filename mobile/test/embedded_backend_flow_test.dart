@@ -191,7 +191,8 @@ void main() {
     expect(await credits(adminId), closeTo(adminBefore + 9, 1e-9));
     expect(await credits(mId), closeTo(mBefore + 6, 1e-9));
     expect((await call('GET', '/matches/$matchId', m) as Map)['status'], 'Announced');
-    await expectLater(call('POST', '/matches/$matchId/approve-credits', m), apiError(400));
+    // Already paid out: 409, as in the Node backend.
+    await expectLater(call('POST', '/matches/$matchId/approve-credits', m), apiError(409));
 
     final winners = await call('GET', '/winners/group/$groupId', a) as Map;
     expect((winners['firstWinners'] as List).single['combination'], '1AB');
