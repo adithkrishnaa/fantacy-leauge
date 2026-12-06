@@ -2,7 +2,7 @@ const asyncHandler = require('express-async-handler');
 const prisma = require('../config/prisma');
 const { assertMatchOwnership } = require('../utils/ownershipPolicy');
 const { lockGroups } = require('../utils/betPolicy');
-const { assertWinnerShares } = require('../utils/moneyPolicy');
+const { assertWinnerShares, parsePositiveAmount } = require('../utils/moneyPolicy');
 
 // @desc    Create a new group
 // @route   POST /api/groups
@@ -35,7 +35,7 @@ const createGroup = asyncHandler(async (req, res) => {
     data: {
       id: groupId,
       betType: betType || 'First Better',
-      betAmount: parseFloat(betAmount),
+      betAmount: parsePositiveAmount(betAmount, 'Bet amount must be a positive number'),
       minimumIncrement: betType === 'Bidding Method' ? parseFloat(minimumIncrement) : null,
       match: matchId,
       status: status || 'Inactive',
@@ -112,7 +112,7 @@ const updateGroup = asyncHandler(async (req, res) => {
     where: { id: groupId },
     data: {
       betType: betType !== undefined ? betType : group.betType,
-      betAmount: betAmount !== undefined ? parseFloat(betAmount) : group.betAmount,
+      betAmount: betAmount !== undefined ? parsePositiveAmount(betAmount, 'Bet amount must be a positive number') : group.betAmount,
       minimumIncrement: betType === 'Bidding Method' ? parseFloat(minimumIncrement) : null,
       status: status !== undefined ? status : group.status,
       winnerShare1: winnerShare1 !== undefined ? parseFloat(winnerShare1) : group.winnerShare1,

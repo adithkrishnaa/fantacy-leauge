@@ -312,11 +312,11 @@ Future<dynamic> approveCredits(Req req) async {
   if (match['result'] == null) {
     fail('A saved result is required before approving prize credits');
   }
+  if (match['prizeShareStatus'] == true) {
+    fail('Prize already distributed for this match', 409);
+  }
   if (match['status'] != 'Ongoing') {
     fail('Match results must be announced before approving credits');
-  }
-  if (match['prizeShareStatus'] == true) {
-    fail('Prize already distributed for this match');
   }
 
   final club = await pool.row('SELECT "clubName" FROM "Club" WHERE id = @id', {

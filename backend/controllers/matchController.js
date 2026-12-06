@@ -384,14 +384,14 @@ const approveCredits = asyncHandler(async (req, res) => {
     assertMatchOwnership(req.user, match);
     assertResultExistsForPayout(match);
 
+    if (match.prizeShareStatus) {
+      res.status(409);
+      throw new Error('Prize already distributed for this match');
+    }
+
     if (match.status !== 'Ongoing') {
       res.status(400);
       throw new Error('Match results must be announced before approving credits');
-    }
-
-    if (match.prizeShareStatus) {
-      res.status(400);
-      throw new Error('Prize already distributed for this match');
     }
 
     const groups = await prisma.group.findMany({
@@ -797,9 +797,11 @@ msgid: ${msgId}
   } catch (error) {
     console.error("Error approving credits:", error);
     const alreadyDone = /already completed/i.test(error.message || '');
-    res.status(alreadyDone ? 409 : (error.statusCode || 500)).json({
+    // Guards above set a 4xx on res before throwing; keep it and show its message.
+    const status = alreadyDone ? 409 : (error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500));
+    res.status(status).json({
       success: false,
-      error: alreadyDone ? error.message : "Internal Server Error",
+      error: status < 500 ? error.message : "Internal Server Error",
       details: error.message
     });
   }
