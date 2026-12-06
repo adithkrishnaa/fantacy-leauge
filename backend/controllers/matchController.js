@@ -5,7 +5,7 @@ const { addToWhatsappQueue } = require('../services/queueService');
 const { buildPlayerUpdate } = require('../utils/playerFields');
 const { assertMatchOwnership } = require('../utils/ownershipPolicy');
 const { assertResultExistsForPayout, assertMatchStatusChange } = require('../utils/resultPolicy');
-const { calculateHouseShares, houseRemainder } = require('../utils/payoutShares');
+const { calculateHouseShares, houseRemainder, placedBetResult } = require('../utils/payoutShares');
 const { calculateReferralWinCommission } = require('../utils/referralReward');
 const { lockGroups } = require('../utils/betPolicy');
 
@@ -634,14 +634,15 @@ const approveCredits = asyncHandler(async (req, res) => {
       await distributePrize(secondWinners, secondPrize, "2nd");
       await distributePrize(thirdWinners, thirdPrize, "3rd");
 
-      for (const winner of firstWinners) {
-        await tx.bet.update({ where: { id: winner.id }, data: { result: 'Win' } });
-      }
-      for (const winner of secondWinners) {
-        await tx.bet.update({ where: { id: winner.id }, data: { result: 'Win' } });
-      }
-      for (const winner of thirdWinners) {
-        await tx.bet.update({ where: { id: winner.id }, data: { result: 'Win' } });
+      for (const [tierWinners, tierPrize] of [
+        [firstWinners, firstPrize],
+        [secondWinners, secondPrize],
+        [thirdWinners, thirdPrize],
+      ]) {
+        const result = placedBetResult(tierPrize);
+        for (const winner of tierWinners) {
+          await tx.bet.update({ where: { id: winner.id }, data: { result } });
+        }
       }
 
       const losers = bets.filter(

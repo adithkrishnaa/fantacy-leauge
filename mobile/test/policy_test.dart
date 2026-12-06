@@ -1,5 +1,5 @@
 import 'package:fantasy_league/backend/core.dart';
-import 'package:fantasy_league/backend/handlers/matches.dart' show houseRemainder;
+import 'package:fantasy_league/backend/handlers/matches.dart' show houseRemainder, placedBetResult;
 import 'package:fantasy_league/backend/handlers/users.dart' as users;
 import 'package:fantasy_league/models/winners.dart';
 import 'package:fantasy_league/services/api_client.dart';
@@ -108,6 +108,13 @@ void main() {
         {'firstWinners': null, 'secondWinners': [{'amountWon': 5}]},
       ]);
       expect(map, {'b1': 42.5, 'b2': 10.0, 'b3': 0.0});
+    });
+  });
+
+  group('placedBetResult', () {
+    test('a paid tier is a win, a 0% tier is a loss', () {
+      expect(placedBetResult(20), 'Win');
+      expect(placedBetResult(0), 'Loss');
     });
   });
 }
