@@ -8,11 +8,20 @@ import 'match_form_screen.dart';
 
 /// Fixture list for managers (own club) and admins (a chosen club).
 class MatchesScreen extends StatefulWidget {
-  const MatchesScreen({super.key, this.clubId, this.title});
+  const MatchesScreen({
+    super.key,
+    this.clubId,
+    this.title,
+    this.canCreate = true,
+  });
 
   /// Set by admins to scope to one club; null for a manager's own club.
   final String? clubId;
   final String? title;
+
+  /// False for the admin's cross-club list: creating a match needs a club,
+  /// and that list has none.
+  final bool canCreate;
 
   @override
   State<MatchesScreen> createState() => _MatchesScreenState();
@@ -42,13 +51,13 @@ class _MatchesScreenState extends State<MatchesScreen> {
     return list;
   }
 
-  void _reload() => setState(() => _matches = _load());
+  void _reload() => setState(() {
+    _matches = _load();
+  });
 
   Future<void> _create() async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => MatchFormScreen(clubId: widget.clubId),
-      ),
+      MaterialPageRoute(builder: (_) => MatchFormScreen(clubId: widget.clubId)),
     );
     if (created == true) _reload();
   }
@@ -64,7 +73,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
     final ok = await confirm(
       context,
       title: 'Delete match',
-      message: 'Delete ${match.title}? Betting groups and bets attached to '
+      message:
+          'Delete ${match.title}? Betting groups and bets attached to '
           'this match may be removed too. This cannot be undone.',
       confirmLabel: 'Delete',
       destructive: true,
@@ -85,11 +95,13 @@ class _MatchesScreenState extends State<MatchesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title ?? 'Matches')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _create,
-        icon: const Icon(Icons.add),
-        label: const Text('New match'),
-      ),
+      floatingActionButton: widget.canCreate
+          ? FloatingActionButton.extended(
+              onPressed: _create,
+              icon: const Icon(Icons.add),
+              label: const Text('New match'),
+            )
+          : null,
       body: RefreshIndicator(
         onRefresh: () async => _reload(),
         child: AsyncView<List<GameMatch>>(
@@ -116,9 +128,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                           Expanded(
                             child: Text(
                               match.title,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
+                              style: Theme.of(context).textTheme.titleMedium
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
@@ -141,9 +151,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
                       Text(
                         formatDateTime(match.dateTime),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color:
-                                  Theme.of(context).colorScheme.onSurfaceVariant,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       SizedBox(

@@ -73,7 +73,7 @@ class WinnerEntry {
         firstName: asString(json['firstName']),
         lastName: asString(json['lastName']),
         combination: asString(json['combination']),
-        amount: asDouble(json['amount'] ?? json['prize'] ?? json['share']),
+        amount: asDouble(json['amountWon'] ?? json['amount'] ?? json['prize'] ?? json['share']),
         score: asDouble(json['score']),
       );
 }

@@ -58,6 +58,10 @@ class ApiClient {
 
   String? get token => _token;
 
+  /// Called when a signed-in request comes back 401 (expired token, deleted
+  /// user). [AuthState] uses it to sign the user out.
+  void Function()? onUnauthorized;
+
   /// Restores the token persisted by a previous session, if any.
   Future<void> loadToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -76,8 +80,8 @@ class ApiClient {
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       ApiConfig.embedded
-          ? _local('GET', path)
-          : _send(() => _dio.get(path, queryParameters: query));
+      ? _local('GET', path)
+      : _send(() => _dio.get(path, queryParameters: query));
 
   Future<dynamic> post(String path, {Object? body}) => ApiConfig.embedded
       ? _local('POST', path, body)
@@ -92,22 +96,48 @@ class ApiClient {
       : _send(() => _dio.delete(path));
 
   /// Embedded mode: run the request against the in-app backend.
-  Future<dynamic> _local(String method, String path, [Object? body]) =>
-      LocalBackend.instance.handle(method, path, body: body, token: _token);
+  Future<dynamic> _local(String method, String path, [Object? body]) async {
+    try {
+      return await LocalBackend.instance.handle(
+        method,
+        path,
+        body: body,
+        token: _token,
+      );
+    } on ApiException catch (e) {
+      _notifyIfUnauthorized(e);
+      rethrow;
+    }
+  }
 
   Future<dynamic> _send(Future<Response<dynamic>> Function() request) async {
     try {
       final response = await request();
       return response.data;
     } on DioException catch (e) {
-      throw ApiException(_messageFrom(e), statusCode: e.response?.statusCode);
+      final error = ApiException(
+        _messageFrom(e),
+        statusCode: e.response?.statusCode,
+      );
+      _notifyIfUnauthorized(error);
+      throw error;
+    }
+  }
+
+  void _notifyIfUnauthorized(ApiException e) {
+    if (e.isUnauthorized && _token != null && _token!.isNotEmpty) {
+      onUnauthorized?.call();
     }
   }
 
   String _messageFrom(DioException e) {
     final data = e.response?.data;
-    if (data is Map && data['message'] is String) {
-      return data['message'] as String;
+    if (data is Map) {
+      // errorMiddleware replies { message }, some controllers { error }.
+      for (final key in const ['message', 'error']) {
+        final value = data[key];
+        if (value is String && value.isNotEmpty) return value;
+      }
     }
     switch (e.type) {
       case DioExceptionType.connectionTimeout:

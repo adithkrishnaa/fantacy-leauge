@@ -71,6 +71,16 @@ class _GroupFormScreenState extends State<GroupFormScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    final shares = [_num(_share1), _num(_share2), _num(_share3)];
+    if (shares.any((s) => s < 0) || shares.reduce((a, b) => a + b) > 100) {
+      // Prizes over 100% would pay out more than the pot holds.
+      showSnack(
+        context,
+        'Winner shares must be 0 or more and total at most 100%',
+        isError: true,
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       if (widget.isEdit) {
@@ -126,7 +136,7 @@ class _GroupFormScreenState extends State<GroupFormScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: _betType,
                   decoration: const InputDecoration(labelText: 'Bet type'),
-                  items: _betTypes
+                  items: {..._betTypes, _betType}
                       .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                       .toList(),
                   onChanged: (v) =>
@@ -140,11 +150,12 @@ class _GroupFormScreenState extends State<GroupFormScreen> {
                     'Multi Better' =>
                       'Several members may hold the same combination, but each '
                           'member only once.',
-                    _ => 'Members bid upward in steps of the minimum increment.',
+                    _ =>
+                      'Members bid upward in steps of the minimum increment.',
                   },
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
@@ -171,9 +182,7 @@ class _GroupFormScreenState extends State<GroupFormScreen> {
                 const SizedBox(height: 20),
                 Text(
                   'Prize split (%)',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
+                  style: Theme.of(context).textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
@@ -215,16 +224,16 @@ class _GroupFormScreenState extends State<GroupFormScreen> {
                   'Total ${shareTotal.toStringAsFixed(0)}%'
                   '${shareTotal == 100 ? '' : '  — usually adds up to 100'}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: shareTotal == 100
-                            ? Theme.of(context).colorScheme.onSurfaceVariant
-                            : Theme.of(context).colorScheme.error,
-                      ),
+                    color: shareTotal == 100
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : Theme.of(context).colorScheme.error,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 DropdownButtonFormField<String>(
                   initialValue: _status,
                   decoration: const InputDecoration(labelText: 'Status'),
-                  items: _statuses
+                  items: {..._statuses, _status}
                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                       .toList(),
                   onChanged: (v) => setState(() => _status = v ?? 'Inactive'),

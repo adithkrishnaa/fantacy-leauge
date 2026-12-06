@@ -67,8 +67,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Fantasy League 7',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -92,8 +93,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       validator: (value) =>
                           (value == null || value.trim().isEmpty)
-                              ? 'Enter your phone number'
-                              : null,
+                          ? 'Enter your phone number'
+                          : null,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -105,11 +106,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          icon: Icon(_obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined),
-                          onPressed: () =>
-                              setState(() => _obscure = !_obscure),
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
                       validator: (value) => (value == null || value.isEmpty)
@@ -132,10 +134,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: busy
                           ? null
                           : () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const RegisterScreen(),
-                                ),
+                              MaterialPageRoute(
+                                builder: (_) => const RegisterScreen(),
                               ),
+                            ),
                       child: const Text("Don't have an account? Register"),
                     ),
                   ],

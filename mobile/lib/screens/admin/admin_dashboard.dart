@@ -28,19 +28,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
     _clubs = Services.clubs.list();
   }
 
-  void _reload() => setState(() => _clubs = Services.clubs.list());
+  void _reload() => setState(() {
+    _clubs = Services.clubs.list();
+  });
 
   Future<void> _createClub() async {
-    final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const ClubFormScreen()),
-    );
+    final created = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const ClubFormScreen()));
     if (created == true) _reload();
   }
 
   Future<void> _editClub(Club club) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ClubFormScreen(club: club)),
-    );
+    final saved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => ClubFormScreen(club: club)));
     if (saved == true) _reload();
   }
 
@@ -48,7 +49,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final ok = await confirm(
       context,
       title: 'Delete club',
-      message: 'Delete ${club.clubName}? Its matches, groups and member links '
+      message:
+          'Delete ${club.clubName}? Its matches, groups and member links '
           'may be removed. This cannot be undone.',
       confirmLabel: 'Delete',
       destructive: true,
@@ -86,17 +88,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
           children: [
             Text(
               user?.fullName ?? 'Administrator',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
+              style: Theme.of(context).textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text(
               'Platform administrator',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 20),
             ActionTile(
@@ -105,7 +105,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
               subtitle: 'Every fixture across all clubs',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => const MatchesScreen(title: 'All matches'),
+                  builder: (_) => const MatchesScreen(
+                    title: 'All matches',
+                    canCreate: false,
+                  ),
                 ),
               ),
             ),
@@ -116,16 +119,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
               subtitle: 'Roster and credits across clubs',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => const MembersScreen(title: 'All members'),
+                  builder: (_) =>
+                      const MembersScreen(title: 'All members', canAdd: false),
                 ),
               ),
             ),
             const SizedBox(height: 28),
             Text(
               'Clubs',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
+              style: Theme.of(context).textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -173,14 +175,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 }
                 return Column(
                   children: clubs
-                      .map((club) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _ClubCard(
-                              club: club,
-                              onEdit: () => _editClub(club),
-                              onDelete: () => _deleteClub(club),
-                            ),
-                          ))
+                      .map(
+                        (club) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _ClubCard(
+                            club: club,
+                            onEdit: () => _editClub(club),
+                            onDelete: () => _deleteClub(club),
+                          ),
+                        ),
+                      )
                       .toList(),
                 );
               },
@@ -217,8 +221,9 @@ class _ClubCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     club.clubName,
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 PopupMenuButton<String>(

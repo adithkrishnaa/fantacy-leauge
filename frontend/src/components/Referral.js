@@ -108,8 +108,11 @@ const Referral = () => {
                 </div>
                 <div className="col-md-4">
                     <div className="stat-card">
-                    <h3>5%</h3>
-                    <p>Commission Rate</p>
+                    <h3>
+                      {referralData.referralRewardsRemaining ?? '—'}
+                      {referralData.referralRewardCap != null && ` / ${referralData.referralRewardCap}`}
+                    </h3>
+                    <p>Paid Referrals Left</p>
                     </div>
                 </div>
                 </div>
@@ -139,7 +142,11 @@ const Referral = () => {
                 </CopyToClipboard>
                 </div>
                 <p className="text-muted">
-                Share this link with friends. When they sign up and win, you'll earn 5% of their winnings!
+                {referralData.referralRewardCap == null
+                  ? 'Share this link with friends to earn credits when they sign up.'
+                  : referralData.referralRewardsRemaining > 0
+                    ? `Share this link with friends. You earn RS${referralData.referralReward ?? 100} for each friend who signs up, for up to ${referralData.referralRewardCap} referrals.`
+                    : `You've reached the limit of ${referralData.referralRewardCap} paid referrals. New referrals still count but no longer earn credits.`}
                 </p>
             </div>
             </div>

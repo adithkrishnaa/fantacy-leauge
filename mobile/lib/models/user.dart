@@ -75,8 +75,9 @@ class AppUser {
       role: roleFromString(asStringOrNull(json['userType'])),
       credits: asDouble(json['credits']),
       memberOfId: relationId(memberOf),
-      memberOfName:
-          memberOf is Map ? asStringOrNull(memberOf['clubName']) : null,
+      memberOfName: memberOf is Map
+          ? asStringOrNull(memberOf['clubName'])
+          : null,
       referralCode: asStringOrNull(json['referralCode']),
       referralCount: asInt(json['referralCount']),
       referralEarnings: asDouble(json['referralEarnings']),
@@ -84,7 +85,11 @@ class AppUser {
     );
   }
 
-  AppUser copyWith({double? credits, String? memberOfId, String? memberOfName}) {
+  AppUser copyWith({
+    double? credits,
+    String? memberOfId,
+    String? memberOfName,
+  }) {
     return AppUser(
       id: id,
       firstName: firstName,
@@ -110,22 +115,41 @@ class ReferralStats {
     this.referralCode,
     this.referralCount = 0,
     this.referralEarnings = 0,
+    this.referralReward = 100,
+    this.referralRewardCap,
+    this.referralRewardsRemaining,
     this.referredUsers = const [],
   });
 
   final String? referralCode;
   final int referralCount;
   final double referralEarnings;
+
+  /// Credits paid per referral, while under [referralRewardCap].
+  final double referralReward;
+
+  /// Null when talking to an older backend that doesn't report a cap.
+  final int? referralRewardCap;
+  final int? referralRewardsRemaining;
   final List<ReferredUser> referredUsers;
 
   factory ReferralStats.fromJson(Map<String, dynamic> json) => ReferralStats(
-        referralCode: asStringOrNull(json['referralCode']),
-        referralCount: asInt(json['referralCount']),
-        referralEarnings: asDouble(json['referralEarnings']),
-        referredUsers: asObjectList(json['referredUsers'])
-            .map(ReferredUser.fromJson)
-            .toList(),
-      );
+    referralCode: asStringOrNull(json['referralCode']),
+    referralCount: asInt(json['referralCount']),
+    referralEarnings: asDouble(json['referralEarnings']),
+    referralReward: json['referralReward'] == null
+        ? 100
+        : asDouble(json['referralReward']),
+    referralRewardCap: json['referralRewardCap'] == null
+        ? null
+        : asInt(json['referralRewardCap']),
+    referralRewardsRemaining: json['referralRewardsRemaining'] == null
+        ? null
+        : asInt(json['referralRewardsRemaining']),
+    referredUsers: asObjectList(json['referredUsers'])
+        .map(ReferredUser.fromJson)
+        .toList(),
+  );
 }
 
 class ReferredUser {
@@ -144,9 +168,9 @@ class ReferredUser {
   String get fullName => '$firstName $lastName'.trim();
 
   factory ReferredUser.fromJson(Map<String, dynamic> json) => ReferredUser(
-        firstName: asString(json['firstName']),
-        lastName: asString(json['lastName']),
-        phoneNumber: asString(json['phoneNumber']),
-        createdAt: asDate(json['createdAt']),
-      );
+    firstName: asString(json['firstName']),
+    lastName: asString(json['lastName']),
+    phoneNumber: asString(json['phoneNumber']),
+    createdAt: asDate(json['createdAt']),
+  );
 }

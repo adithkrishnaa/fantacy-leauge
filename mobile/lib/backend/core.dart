@@ -10,11 +10,7 @@ import 'db.dart';
 
 /// One in-app "request": the same shape an Express handler sees.
 class Req {
-  Req({
-    required this.params,
-    required this.body,
-    this.user,
-  });
+  Req({required this.params, required this.body, this.user});
 
   final Map<String, String> params;
   final Map<String, dynamic> body;
@@ -54,18 +50,16 @@ DateTime nowUtc() => DateTime.now().toUtc();
 
 // --- passwords (bcrypt, compatible with bcryptjs on the server) -------------
 
-Future<String> hashPassword(String password) => Isolate.run(
-      () => BCrypt.hashpw(password, BCrypt.gensalt(logRounds: 10)),
-    );
+Future<String> hashPassword(String password) =>
+    Isolate.run(() => BCrypt.hashpw(password, BCrypt.gensalt(logRounds: 10)));
 
-Future<bool> checkPassword(String password, String hash) =>
-    Isolate.run(() {
-      try {
-        return BCrypt.checkpw(password, hash);
-      } catch (_) {
-        return false;
-      }
-    });
+Future<bool> checkPassword(String password, String hash) => Isolate.run(() {
+  try {
+    return BCrypt.checkpw(password, hash);
+  } catch (_) {
+    return false;
+  }
+});
 
 // --- body parsing (JS-style coercion) --------------------------------------
 
@@ -86,7 +80,8 @@ bool truthy(dynamic v) {
 
 String? str(dynamic v) => v?.toString();
 
-String cleanPhone(dynamic v) => (v ?? '').toString().replaceAll(RegExp(r'\s'), '');
+String cleanPhone(dynamic v) =>
+    (v ?? '').toString().replaceAll(RegExp(r'\s'), '');
 
 // --- response shaping -------------------------------------------------------
 
@@ -106,8 +101,10 @@ dynamic jsonify(dynamic v) {
 }
 
 /// `{ ...row, _id: row.id }`
-Map<String, dynamic> withId(Map<String, dynamic> row) =>
-    {...jsonify(row) as Map<String, dynamic>, '_id': row['id']};
+Map<String, dynamic> withId(Map<String, dynamic> row) => {
+  ...jsonify(row) as Map<String, dynamic>,
+  '_id': row['id'],
+};
 
 /// Same as [withId] but drops the password hash.
 Map<String, dynamic> publicUser(Map<String, dynamic> row) =>
@@ -115,7 +112,10 @@ Map<String, dynamic> publicUser(Map<String, dynamic> row) =>
 
 // --- policies (ports of backend/utils/*Policy.js) ---------------------------
 
-void assertMatchOwnership(Map<String, dynamic> user, Map<String, dynamic> match) {
+void assertMatchOwnership(
+  Map<String, dynamic> user,
+  Map<String, dynamic> match,
+) {
   if (user['userType'] == 'Admin') return;
   if (user['userType'] != 'Manager' || match['manager'] != user['id']) {
     fail('Managers cannot manage a match owned by another manager', 403);
@@ -185,3 +185,76 @@ Future<void> incrementCredits(Session s, String userId, double amount) =>
 
 /// JS `amount.toFixed(2)`.
 String money(num v) => v.toStringAsFixed(2);
+
+// --- money / locking policy (mirrors backend/utils/moneyPolicy.js) ---------
+
+/// A finite amount > 0 from a request body. Rejects "Infinity" too.
+double positiveAmount(
+  dynamic v, [
+  String message = 'Please enter a valid credit amount',
+]) {
+  final d = toDouble(v);
+  if (d == null || !d.isFinite || d <= 0) fail(message);
+  return d;
+}
+
+/// Winner shares are pot percentages: each >= 0, total <= 100.
+void assertWinnerShares(List<double> shares) {
+  if (shares.any((s) => !s.isFinite || s < 0)) {
+    fail('Winner shares must be numbers of 0 or more');
+  }
+  if (shares.fold<double>(0, (a, b) => a + b) > 100) {
+    fail('Winner shares must total at most 100%');
+  }
+}
+
+/// Club house-share weights: each >= 0, not both 0.
+(double, double) houseShares(dynamic managerShare, dynamic adminShare) {
+  bool given(dynamic v) => v != null && v.toString().trim().isNotEmpty;
+  if (!given(managerShare) || !given(adminShare)) {
+    fail('Manager and admin shares are required');
+  }
+  final m = toDouble(managerShare);
+  final a = toDouble(adminShare);
+  if (m == null || a == null || !m.isFinite || !a.isFinite || m < 0 || a < 0) {
+    fail('Shares must be numbers of 0 or more');
+  }
+  if (m + a <= 0) fail('Manager and admin shares cannot both be 0');
+  return (m, a);
+}
+
+/// Row-locks one group, or every group of a match, until the transaction
+/// ends. Bet placement, deletes and prize approval all take it, so they
+/// can't interleave (same as `lockGroups` in backend/utils/betPolicy.js).
+Future<void> lockGroups(Session tx, {String? groupId, String? matchId}) async {
+  if (groupId != null) {
+    await tx.exec('SELECT id FROM "Group" WHERE id = @id FOR UPDATE', {
+      'id': groupId,
+    });
+  } else {
+    await tx.exec(
+      'SELECT id FROM "Group" WHERE match = @m ORDER BY id FOR UPDATE',
+      {'m': matchId},
+    );
+  }
+}
+
+/// Mirrors resultPolicy.assertMatchStatusChange.
+void assertMatchStatusChange(Map<String, dynamic> match, String? next) {
+  if (next == null || next == match['status']) return;
+  if (match['prizeShareStatus'] == true) {
+    fail(
+      'Prizes have been distributed; this match can no longer change status',
+    );
+  }
+  if (match['result'] != null && (next == 'Inactive' || next == 'Active')) {
+    fail('This match has a result; it cannot be reopened for betting');
+  }
+}
+
+/// Mirrors resultPolicy.assertResultEditable.
+void assertResultEditable(Map<String, dynamic> match) {
+  if (match['prizeShareStatus'] == true) {
+    fail('Prizes have been distributed; the result can no longer change');
+  }
+}

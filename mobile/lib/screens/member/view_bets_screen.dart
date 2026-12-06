@@ -37,7 +37,9 @@ class _ViewBetsScreenState extends State<ViewBetsScreen> {
     return _GroupSheet(bets: bets, winners: winners);
   }
 
-  void _reload() => setState(() => _sheet = _load());
+  void _reload() => setState(() {
+    _sheet = _load();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -45,10 +47,7 @@ class _ViewBetsScreenState extends State<ViewBetsScreen> {
       appBar: AppBar(
         title: const Text('Betting sheet'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _reload,
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _reload),
         ],
       ),
       body: AsyncView<_GroupSheet>(
@@ -67,37 +66,37 @@ class _ViewBetsScreenState extends State<ViewBetsScreen> {
             ],
             Text(
               'All bets (${sheet.bets.length})',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
+              style: Theme.of(context).textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            ...sheet.bets.map((bet) => Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    title: CombinationChips(bet.combination, compact: true),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(bet.betterName ?? 'Member'),
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          formatCredits(bet.betAmount),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        if (bet.score != 0)
-                          Text(
-                            'Score ${bet.score.toStringAsFixed(0)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
+            ...sheet.bets.map(
+              (bet) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  title: CombinationChips(bet.combination, compact: true),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(bet.betterName ?? 'Member'),
                   ),
-                )),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        formatCredits(bet.betAmount),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (bet.score != 0)
+                        Text(
+                          'Score ${bet.score.toStringAsFixed(0)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -132,8 +131,9 @@ class _WinnersCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   'Winners',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -157,9 +157,9 @@ class _WinnersCard extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 4),
           ...entries.map(

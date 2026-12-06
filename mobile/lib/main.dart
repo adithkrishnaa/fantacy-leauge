@@ -45,6 +45,8 @@ class RootGate extends StatelessWidget {
     switch (auth.status) {
       case AuthStatus.unknown:
         return const _SplashScreen();
+      case AuthStatus.offline:
+        return const _OfflineScreen();
       case AuthStatus.signedOut:
         return const LoginScreen();
       case AuthStatus.signedIn:
@@ -67,8 +69,37 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+  }
+}
+
+/// A saved session exists but the server/database could not be reached.
+class _OfflineScreen extends StatelessWidget {
+  const _OfflineScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthState>();
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: MessageView(
+                icon: Icons.cloud_off_outlined,
+                title: 'Cannot connect',
+                message: auth.error ?? 'Check your internet connection.',
+                onRetry: () => context.read<AuthState>().restore(),
+              ),
+            ),
+            TextButton(
+              onPressed: () => context.read<AuthState>().logout(),
+              child: const Text('Sign in with another account'),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -84,7 +115,8 @@ class _UnknownRoleScreen extends StatelessWidget {
       body: MessageView(
         icon: Icons.help_outline,
         title: 'Unrecognised account type',
-        message: 'This account has a role the app does not support. '
+        message:
+            'This account has a role the app does not support. '
             'Please contact support.',
         onRetry: () => context.read<AuthState>().logout(),
       ),

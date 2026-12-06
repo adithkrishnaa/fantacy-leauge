@@ -21,7 +21,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
     _stats = Services.auth.referralStats();
   }
 
-  void _reload() => setState(() => _stats = Services.auth.referralStats());
+  void _reload() => setState(() {
+    _stats = Services.auth.referralStats();
+  });
 
   Future<void> _copy(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
@@ -122,11 +124,26 @@ class _ReferralScreenState extends State<ReferralScreen> {
                     ),
                   ],
                 ),
+                if (stats.referralRewardCap != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    stats.referralRewardsRemaining == 0
+                        ? 'You have reached the limit of '
+                              '${stats.referralRewardCap} paid referrals. New '
+                              'referrals still count but no longer earn credits.'
+                        : 'Earn ${formatCredits(stats.referralReward)} for each '
+                              'friend who signs up, for up to '
+                              '${stats.referralRewardCap} referrals '
+                              '(${stats.referralRewardsRemaining} left).',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Text(
                   'Referred members',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (stats.referredUsers.isEmpty)

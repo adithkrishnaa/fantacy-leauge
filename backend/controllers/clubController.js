@@ -2,6 +2,7 @@ const asyncHandler = require("express-async-handler");
 const prisma = require("../config/prisma");
 const bcrypt = require("bcryptjs");
 const { addToWhatsappQueue } = require('../services/queueService');
+const { parseHouseShares } = require('../utils/moneyPolicy');
 
 // @desc    Add a new club
 // @route   POST /api/clubs
@@ -12,9 +13,17 @@ const addClub = asyncHandler(async (req, res) => {
 
     const { clubName, managerFirstName, managerLastName, managerEmail, countryCode, managerPhone, managerShare, adminShare, managerPassword } = req.body;
 
-    if (!clubName || !managerFirstName || !managerLastName || !managerEmail || !countryCode || !managerPhone || !managerShare || !adminShare || !managerPassword) {
+    if (!clubName || !managerFirstName || !managerLastName || !managerEmail || !countryCode || !managerPhone || !managerPassword) {
       console.log("Validation Error: Missing fields");
-      return res.status(400).json({ error: "All fields are required." });
+      return res.status(400).json({ message: "All fields are required.", error: "All fields are required." });
+    }
+    // A share of 0 is valid (the other party takes the whole remainder), so
+    // shares are checked as numbers rather than truthiness.
+    let shares;
+    try {
+      shares = parseHouseShares(managerShare, adminShare);
+    } catch (e) {
+      return res.status(400).json({ message: e.message, error: e.message });
     }
 
     // Check if the manager already exists
@@ -56,8 +65,8 @@ const addClub = asyncHandler(async (req, res) => {
         managerLastName,
         managerEmail,
         managerPhone,
-        managerShare: parseFloat(managerShare), // Ensure number type
-        adminShare: parseFloat(adminShare), // Ensure number type
+        managerShare: shares.managerShare,
+        adminShare: shares.adminShare,
         user: manager.id,
       }
     });
@@ -151,7 +160,14 @@ const updateClub = asyncHandler(async (req, res) => {
     throw new Error("Club not found");
   }
 
-  const { clubName, managerFirstName, managerLastName, managerEmail, managerPhone, managerShare, adminShare } = req.body;
+  const { clubName, managerFirstName, managerLastName, managerEmail, managerPhone, managerShare, adminShare, managerPassword } = req.body;
+
+  // `undefined`/empty keeps the stored value; 0 is a real value.
+  const given = (v) => v !== undefined && v !== null && v !== '';
+  const nextShares = parseHouseShares(
+    given(managerShare) ? managerShare : club.managerShare,
+    given(adminShare) ? adminShare : club.adminShare,
+  );
 
   let manager = null;
   if (managerEmail) {
@@ -160,7 +176,13 @@ const updateClub = asyncHandler(async (req, res) => {
 
   if (!manager && managerEmail) {
     console.log("Manager not found, creating a new user...");
-    const hashedPassword = await bcrypt.hash("defaultpassword", 10);
+    // A new manager gets the password the admin chose. There is no fallback:
+    // a shared default password would let anyone sign in as that manager.
+    if (typeof managerPassword !== 'string' || managerPassword.length < 6) {
+      res.status(400);
+      throw new Error('This email is not an existing user. Enter a password (at least 6 characters) for the new manager.');
+    }
+    const hashedPassword = await bcrypt.hash(managerPassword, 10);
     const managerUserId = require('crypto').randomUUID();
     manager = await prisma.user.create({
       data: {
@@ -183,8 +205,8 @@ const updateClub = asyncHandler(async (req, res) => {
       managerLastName: manager ? manager.lastName : club.managerLastName,
       managerEmail: manager ? manager.email : club.managerEmail,
       managerPhone: manager ? manager.phoneNumber : club.managerPhone,
-      managerShare: managerShare ? parseFloat(managerShare) : club.managerShare,
-      adminShare: adminShare ? parseFloat(adminShare) : club.adminShare,
+      managerShare: nextShares.managerShare,
+      adminShare: nextShares.adminShare,
       user: manager ? manager.id : club.user,
     }
   });

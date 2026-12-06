@@ -36,16 +36,19 @@ class AuthService {
     required String password,
     String? referralCode,
   }) async {
-    final data = await _api.post('/users/register', body: {
-      'firstName': firstName.trim(),
-      'lastName': lastName.trim(),
-      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
-      'countryCode': countryCode,
-      'phoneNumber': phoneNumber.trim(),
-      'password': password,
-      if (referralCode != null && referralCode.trim().isNotEmpty)
-        'referralCode': referralCode.trim(),
-    }) as Map<String, dynamic>;
+    final data = await _api.post(
+      '/users/register',
+      body: {
+        'firstName': firstName.trim(),
+        'lastName': lastName.trim(),
+        if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+        'countryCode': countryCode,
+        'phoneNumber': phoneNumber.trim(),
+        'password': password,
+        if (referralCode != null && referralCode.trim().isNotEmpty)
+          'referralCode': referralCode.trim(),
+      },
+    ) as Map<String, dynamic>;
 
     await _api.setToken(data['token']?.toString());
     return AppUser.fromJson(data);
@@ -62,15 +65,16 @@ class AuthService {
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _api.put('/users/change-password', body: {
-      'currentPassword': currentPassword,
-      'newPassword': newPassword,
-    });
+    await _api.put(
+      '/users/change-password',
+      body: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
   }
 
   /// `GET /api/users/referral-stats`
   Future<ReferralStats> referralStats() async {
-    final data = await _api.get('/users/referral-stats') as Map<String, dynamic>;
+    final data =
+        await _api.get('/users/referral-stats') as Map<String, dynamic>;
     return ReferralStats.fromJson(data);
   }
 

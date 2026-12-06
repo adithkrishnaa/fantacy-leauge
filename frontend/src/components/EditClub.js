@@ -50,12 +50,16 @@ const EditClub = () => {
                 'Authorization': `Bearer ${userInfo.token}`
             }
         };
-      await axios.put(`/api/clubs/${id}`, clubData, config);
+      // Send a password only if one was typed; the server needs it only when
+      // the email is new and a manager account has to be created.
+      const { managerPassword, ...rest } = clubData;
+      const payload = managerPassword ? { ...rest, managerPassword } : rest;
+      await axios.put(`/api/clubs/${id}`, payload, config);
       toast.success("Club updated successfully!");
       navigate("/admin-dashboard/manage-club");
     } catch (error) {
       console.error("Error updating club:", error);
-      toast.error("Failed to update club.");
+      toast.error(error.response?.data?.message || "Failed to update club.");
     }
   };
 
@@ -118,6 +122,21 @@ const EditClub = () => {
               onChange={handleChange}
               required
             />
+          </div>
+          <div className="mb-3">
+            <label>New Manager Password (optional)</label>
+            <input
+              type="password"
+              name="managerPassword"
+              className="form-control"
+              value={clubData.managerPassword || ""}
+              onChange={handleChange}
+              minLength={6}
+              autoComplete="new-password"
+            />
+            <small className="form-text text-muted">
+              Only needed if the manager email is a new user.
+            </small>
           </div>
           <button type="submit" className="btn btn-success">Update Club</button>
         </form>

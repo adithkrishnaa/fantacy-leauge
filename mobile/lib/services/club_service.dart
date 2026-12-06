@@ -34,19 +34,28 @@ class ClubService {
     required String managerPhone,
     required double managerShare,
     required double adminShare,
+    String countryCode = '+91',
     String? password,
   }) async {
-    final data = await _api.post('/clubs', body: {
-      'clubName': clubName.trim(),
-      'managerFirstName': managerFirstName.trim(),
-      'managerLastName': managerLastName.trim(),
-      'managerEmail': managerEmail.trim(),
-      'managerPhone': managerPhone.trim(),
-      'managerShare': managerShare,
-      'adminShare': adminShare,
-      if (password != null && password.isNotEmpty) 'password': password,
-    }) as Map<String, dynamic>;
-    return Club.fromJson(data);
+    final data = await _api.post(
+      '/clubs',
+      body: {
+        'clubName': clubName.trim(),
+        'managerFirstName': managerFirstName.trim(),
+        'managerLastName': managerLastName.trim(),
+        'managerEmail': managerEmail.trim(),
+        'managerPhone': managerPhone.trim(),
+        'managerShare': managerShare,
+        'adminShare': adminShare,
+        'countryCode': countryCode,
+        if (password != null && password.isNotEmpty)
+          'managerPassword': password,
+      },
+    ) as Map<String, dynamic>;
+    // -> {message, club}
+    return Club.fromJson(
+      (data['club'] as Map?)?.cast<String, dynamic>() ?? data,
+    );
   }
 
   /// `PUT /api/clubs/:id` (admin only)
@@ -59,17 +68,27 @@ class ClubService {
     required String managerPhone,
     required double managerShare,
     required double adminShare,
+    String? managerPassword,
   }) async {
-    final data = await _api.put('/clubs/$id', body: {
-      'clubName': clubName.trim(),
-      'managerFirstName': managerFirstName.trim(),
-      'managerLastName': managerLastName.trim(),
-      'managerEmail': managerEmail.trim(),
-      'managerPhone': managerPhone.trim(),
-      'managerShare': managerShare,
-      'adminShare': adminShare,
-    }) as Map<String, dynamic>;
-    return Club.fromJson(data);
+    final data = await _api.put(
+      '/clubs/$id',
+      body: {
+        'clubName': clubName.trim(),
+        'managerFirstName': managerFirstName.trim(),
+        'managerLastName': managerLastName.trim(),
+        'managerEmail': managerEmail.trim(),
+        'managerPhone': managerPhone.trim(),
+        'managerShare': managerShare,
+        'adminShare': adminShare,
+        // Only needed when the email is new and a manager account is created.
+        if (managerPassword != null && managerPassword.isNotEmpty)
+          'managerPassword': managerPassword,
+      },
+    ) as Map<String, dynamic>;
+    // -> {message, updatedClub}
+    return Club.fromJson(
+      (data['updatedClub'] as Map?)?.cast<String, dynamic>() ?? data,
+    );
   }
 
   /// `DELETE /api/clubs/:id` (admin only)
@@ -93,7 +112,8 @@ class ClubService {
 
   /// `GET /api/users/userdetails/:id`
   Future<AppUser> userById(String id) async {
-    final data = await _api.get('/users/userdetails/$id') as Map<String, dynamic>;
+    final data =
+        await _api.get('/users/userdetails/$id') as Map<String, dynamic>;
     return AppUser.fromJson(data);
   }
 
@@ -104,8 +124,9 @@ class ClubService {
     required String phoneNumber,
     String? clubId,
   }) async {
-    final path =
-        clubId == null ? '/users/add-member' : '/users/add-member/$clubId';
+    final path = clubId == null
+        ? '/users/add-member'
+        : '/users/add-member/$clubId';
     await _api.post(path, body: {'phoneNumber': phoneNumber.trim()});
   }
 
@@ -124,14 +145,17 @@ class ClubService {
     final path = clubId == null
         ? '/users/register-member'
         : '/users/register-member/$clubId';
-    await _api.post(path, body: {
-      'firstName': firstName.trim(),
-      'lastName': lastName.trim(),
-      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
-      'countryCode': countryCode,
-      'phoneNumber': phoneNumber.trim(),
-      'password': password,
-    });
+    await _api.post(
+      path,
+      body: {
+        'firstName': firstName.trim(),
+        'lastName': lastName.trim(),
+        if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+        'countryCode': countryCode,
+        'phoneNumber': phoneNumber.trim(),
+        'password': password,
+      },
+    );
   }
 
   /// `PUT /api/users/remove-member/:id`
@@ -145,8 +169,10 @@ class ClubService {
       _api.put('/users/add-credit/$memberId', body: {'creditAmount': amount});
 
   /// `PUT /api/users/deduct-credit/:id` with `{creditAmount}`
-  Future<void> deductCredit(String memberId, double amount) =>
-      _api.put('/users/deduct-credit/$memberId', body: {'creditAmount': amount});
+  Future<void> deductCredit(String memberId, double amount) => _api.put(
+    '/users/deduct-credit/$memberId',
+    body: {'creditAmount': amount},
+  );
 
   // --- Parsing -----------------------------------------------------------
 

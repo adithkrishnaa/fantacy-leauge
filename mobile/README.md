@@ -51,7 +51,10 @@ Tests for this mode:
 
    It listens on port **5001** (`PORT` in `backend/.env` overrides this).
 
-2. Start an Android emulator, then:
+2. Start an Android emulator with `.\tools\start-emulator.ps1` (from `mobile/`).
+   On this Windows setup the emulator often opens its window above the top of
+   the screen, so it looks like nothing appeared; the script launches it and
+   moves the window back on-screen. Then:
 
    ```bash
    cd mobile && flutter run

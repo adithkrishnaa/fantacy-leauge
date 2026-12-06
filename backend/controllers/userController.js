@@ -8,7 +8,8 @@ const axios = require('axios');
 const { addToWhatsappQueue } = require('../services/queueService');
 const { generateUniqueReferralCode, ensureUserReferralCode } = require('../utils/referralCode');
 const { assertMemberOwnership } = require('../utils/ownershipPolicy');
-const { applyRegistrationReferralReward } = require('../utils/referralReward');
+const { applyRegistrationReferralReward, REFERRAL_REWARD_CAP, REFERRAL_REGISTRATION_REWARD } = require('../utils/referralReward');
+const { parsePositiveAmount } = require('../utils/moneyPolicy');
 
 // @desc    Register new user
 // @route   POST /api/users/register
@@ -196,7 +197,8 @@ For security reasons:
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
     console.error("Error changing password:", error);
-    res.status(500).json({ error: "Internal Server Error", details: error.message });
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500))
+      .json({ message: error.message, error: error.message, details: error.message });
   }
 });
 
@@ -288,6 +290,11 @@ const addMember = asyncHandler(async (req, res) => {
       throw new Error('Club not found for this manager. Please contact Admin to assign a club.');
     }
 
+    if (user.memberOf && user.memberOf !== club.id) {
+      res.status(409);
+      throw new Error('This member already belongs to another club. Ask them to leave it, or ask an admin to move them.');
+    }
+
     await prisma.user.update({
       where: { id: user.id },
       data: { memberOf: club.id }
@@ -318,9 +325,10 @@ Manager Phone Number: *${ManagerNumber}*
     res.json({ message: 'Member added successfully' });
   } catch (error) {
     console.error("Error adding member:", error);
-    res.status(500).json({ 
-      error: "Internal Server Error", 
-      details: error.message 
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
+      message: error.message,
+      error: error.message,
+      details: error.message
     });
   }
 });
@@ -383,9 +391,10 @@ Manager Phone Number: *${ManagerNumber}*
     });
   } catch (error) {
     console.error("Error in admin adding member:", error);
-    res.status(500).json({ 
-      error: "Internal Server Error", 
-      details: error.message 
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
+      message: error.message,
+      error: error.message,
+      details: error.message
     });
   }
 });
@@ -466,9 +475,10 @@ Manager Phone Number: *${ManagerNumber}*
     res.status(201).json({ message: 'Member registered successfully' });
   } catch (error) {
     console.error("Error registering member:", error);
-    res.status(500).json({ 
-      error: "Internal Server Error", 
-      details: error.message 
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
+      message: error.message,
+      error: error.message,
+      details: error.message
     });
   }
 });
@@ -563,9 +573,10 @@ Manager Phone Number: *${ManagerNumber}*
     });
   } catch (error) {
     console.error("Error in admin registering member:", error);
-    res.status(500).json({ 
-      error: "Internal Server Error", 
-      details: error.message 
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
+      message: error.message,
+      error: error.message,
+      details: error.message
     });
   }
 });
@@ -622,10 +633,7 @@ const addCredit = asyncHandler(async (req, res) => {
     const { creditAmount } = req.body;
     const memberId = req.params.id;
 
-    if (!creditAmount || isNaN(creditAmount) || creditAmount <= 0) {
-      res.status(400);
-      throw new Error('Please enter a valid credit amount');
-    }
+    const amount = parsePositiveAmount(creditAmount);
 
     const member = await prisma.user.findUnique({ where: { id: memberId } });
     if (!member) {
@@ -639,7 +647,6 @@ const addCredit = asyncHandler(async (req, res) => {
       : null;
     assertMemberOwnership(req.user, managerClub, member);
 
-    const amount = parseFloat(creditAmount);
     const updatedMember = await prisma.user.update({
       where: { id: memberId },
       data: { credits: { increment: amount } }
@@ -692,9 +699,10 @@ Thank you for using FantasyLeague7!
 
   } catch (error) {
     console.error("Error adding credit:", error);
-    res.status(error.statusCode || 500).json({
-      error: "Internal Server Error", 
-      details: error.message 
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
+      message: error.message,
+      error: error.message,
+      details: error.message
     });
   }
 });
@@ -732,10 +740,7 @@ const deductCredit = asyncHandler(async (req, res) => {
     const { creditAmount } = req.body;
     const memberId = req.params.id;
 
-    if (!creditAmount || isNaN(creditAmount) || creditAmount <= 0) {
-      res.status(400);
-      throw new Error('Please enter a valid credit amount');
-    }
+    const amount = parsePositiveAmount(creditAmount);
 
     const member = await prisma.user.findUnique({ where: { id: memberId } });
     if (!member) {
@@ -749,16 +754,17 @@ const deductCredit = asyncHandler(async (req, res) => {
       : null;
     assertMemberOwnership(req.user, managerClub, member);
 
-    const amount = parseFloat(creditAmount);
-    if (member.credits < amount) {
+    // Conditional decrement: a concurrent bet or deduction can't push the
+    // balance below zero between the check and the write.
+    const debited = await prisma.user.updateMany({
+      where: { id: memberId, credits: { gte: amount } },
+      data: { credits: { decrement: amount } }
+    });
+    if (debited.count !== 1) {
       res.status(400);
       throw new Error('Insufficient credits for deduction');
     }
-
-    const updatedMember = await prisma.user.update({
-      where: { id: memberId },
-      data: { credits: { decrement: amount } }
-    });
+    const updatedMember = await prisma.user.findUnique({ where: { id: memberId } });
 
     const txnCode = `DEDUCT-${Date.now()}`;
     const transaction = await prisma.transaction.create({
@@ -817,8 +823,9 @@ For any queries, please contact your manager.
 
   } catch (error) {
     console.error(`Credit deduction failed for member ${memberId}:`, error);
-    res.status(error.statusCode || 500).json({
+    res.status(error.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
       success: false,
+      message: error.message || 'Internal Server Error',
       error: error.message || 'Internal Server Error',
       details: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
@@ -997,6 +1004,9 @@ const getReferralStats = asyncHandler(async (req, res) => {
     referralCode,
     referralCount: user ? user.referralCount : 0,
     referralEarnings: user ? user.referralEarnings : 0,
+    referralReward: REFERRAL_REGISTRATION_REWARD,
+    referralRewardCap: REFERRAL_REWARD_CAP,
+    referralRewardsRemaining: Math.max(0, REFERRAL_REWARD_CAP - (user ? user.referralCount : 0)),
     referredUsers
   });
 });

@@ -100,8 +100,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
             _TeamSection(
               title: widget.match.team1,
               controllers: _team1,
-              onAdd: () =>
-                  setState(() => _team1.add(TextEditingController())),
+              onAdd: () => setState(() => _team1.add(TextEditingController())),
               onRemove: (i) => setState(() {
                 _team1.removeAt(i).dispose();
               }),
@@ -110,8 +109,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
             _TeamSection(
               title: widget.match.team2,
               controllers: _team2,
-              onAdd: () =>
-                  setState(() => _team2.add(TextEditingController())),
+              onAdd: () => setState(() => _team2.add(TextEditingController())),
               onRemove: (i) => setState(() {
                 _team2.removeAt(i).dispose();
               }),
@@ -157,9 +155,7 @@ class _TeamSection extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
+                style: Theme.of(context).textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
@@ -172,40 +168,39 @@ class _TeamSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         ...controllers.asMap().entries.map(
-              (entry) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 28,
-                      child: Text(
-                        '${entry.key + 1}.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color:
-                                  Theme.of(context).colorScheme.onSurfaceVariant,
-                            ),
-                      ),
+          (entry) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Text(
+                    '${entry.key + 1}.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
-                    Expanded(
-                      child: TextField(
-                        controller: entry.value,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          hintText: 'Player name',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: controllers.length <= 1
-                          ? null
-                          : () => onRemove(entry.key),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                Expanded(
+                  child: TextField(
+                    controller: entry.value,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Player name',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: controllers.length <= 1
+                      ? null
+                      : () => onRemove(entry.key),
+                ),
+              ],
             ),
+          ),
+        ),
       ],
     );
   }

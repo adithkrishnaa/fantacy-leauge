@@ -37,16 +37,19 @@ class BettingService {
     required double winnerShare3,
     String status = 'Inactive',
   }) async {
-    final data = await _api.post('/groups', body: {
-      'matchId': matchId,
-      'betType': betType,
-      'betAmount': betAmount,
-      'minimumIncrement': ?minimumIncrement,
-      'winnerShare1': winnerShare1,
-      'winnerShare2': winnerShare2,
-      'winnerShare3': winnerShare3,
-      'status': status,
-    }) as Map<String, dynamic>;
+    final data = await _api.post(
+      '/groups',
+      body: {
+        'matchId': matchId,
+        'betType': betType,
+        'betAmount': betAmount,
+        'minimumIncrement': ?minimumIncrement,
+        'winnerShare1': winnerShare1,
+        'winnerShare2': winnerShare2,
+        'winnerShare3': winnerShare3,
+        'status': status,
+      },
+    ) as Map<String, dynamic>;
     return BettingGroup.fromJson(data);
   }
 
@@ -61,15 +64,18 @@ class BettingService {
     double? winnerShare3,
     String? status,
   }) async {
-    final data = await _api.put('/groups/$id', body: {
-      'betType': ?betType,
-      'betAmount': ?betAmount,
-      'minimumIncrement': ?minimumIncrement,
-      'winnerShare1': ?winnerShare1,
-      'winnerShare2': ?winnerShare2,
-      'winnerShare3': ?winnerShare3,
-      'status': ?status,
-    }) as Map<String, dynamic>;
+    final data = await _api.put(
+      '/groups/$id',
+      body: {
+        'betType': ?betType,
+        'betAmount': ?betAmount,
+        'minimumIncrement': ?minimumIncrement,
+        'winnerShare1': ?winnerShare1,
+        'winnerShare2': ?winnerShare2,
+        'winnerShare3': ?winnerShare3,
+        'status': ?status,
+      },
+    ) as Map<String, dynamic>;
     return BettingGroup.fromJson(data);
   }
 
@@ -88,13 +94,15 @@ class BettingService {
     required String groupId,
     required double betAmount,
     required String combination,
-  }) =>
-      _api.post('/bets', body: {
-        'matchId': matchId,
-        'groupId': groupId,
-        'betAmount': betAmount,
-        'combination': combination,
-      });
+  }) => _api.post(
+    '/bets',
+    body: {
+      'matchId': matchId,
+      'groupId': groupId,
+      'betAmount': betAmount,
+      'combination': combination,
+    },
+  );
 
   /// `POST /api/bets/multiple` — places several wagers in one request.
   Future<void> placeMultipleBets({
@@ -102,13 +110,15 @@ class BettingService {
     required String groupId,
     required double betAmount,
     required List<String> combinations,
-  }) =>
-      _api.post('/bets/multiple', body: {
-        'matchId': matchId,
-        'groupId': groupId,
-        'betAmount': betAmount,
-        'combinations': combinations,
-      });
+  }) => _api.post(
+    '/bets/multiple',
+    body: {
+      'matchId': matchId,
+      'groupId': groupId,
+      'betAmount': betAmount,
+      'combinations': combinations,
+    },
+  );
 
   /// `GET /api/bets/group/:groupId` — every bet in a group.
   Future<List<Bet>> betsForGroup(String groupId) async {
@@ -137,7 +147,10 @@ class BettingService {
   Future<List<Map<String, dynamic>>> myWinnings() async {
     final data = await _api.get('/winners/my-winnings');
     if (data is List) {
-      return data.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      return data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
     }
     return const [];
   }

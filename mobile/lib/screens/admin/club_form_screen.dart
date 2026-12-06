@@ -20,16 +20,21 @@ class ClubFormScreen extends StatefulWidget {
 class _ClubFormScreenState extends State<ClubFormScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  late final TextEditingController _clubName =
-      TextEditingController(text: widget.club?.clubName ?? '');
-  late final TextEditingController _firstName =
-      TextEditingController(text: widget.club?.managerFirstName ?? '');
-  late final TextEditingController _lastName =
-      TextEditingController(text: widget.club?.managerLastName ?? '');
-  late final TextEditingController _email =
-      TextEditingController(text: widget.club?.managerEmail ?? '');
-  late final TextEditingController _phone =
-      TextEditingController(text: widget.club?.managerPhone ?? '');
+  late final TextEditingController _clubName = TextEditingController(
+    text: widget.club?.clubName ?? '',
+  );
+  late final TextEditingController _firstName = TextEditingController(
+    text: widget.club?.managerFirstName ?? '',
+  );
+  late final TextEditingController _lastName = TextEditingController(
+    text: widget.club?.managerLastName ?? '',
+  );
+  late final TextEditingController _email = TextEditingController(
+    text: widget.club?.managerEmail ?? '',
+  );
+  late final TextEditingController _phone = TextEditingController(
+    text: widget.club?.managerPhone ?? '',
+  );
   late final TextEditingController _managerShare = TextEditingController(
     text: widget.club?.managerShare.toStringAsFixed(0) ?? '',
   );
@@ -37,6 +42,7 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
     text: widget.club?.adminShare.toStringAsFixed(0) ?? '',
   );
   final _password = TextEditingController();
+  String _countryCode = '+91';
 
   bool _busy = false;
 
@@ -79,6 +85,7 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
           managerPhone: _phone.text,
           managerShare: _num(_managerShare),
           adminShare: _num(_adminShare),
+          managerPassword: _password.text,
         );
       } else {
         await Services.clubs.create(
@@ -89,6 +96,7 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
           managerPhone: _phone.text,
           managerShare: _num(_managerShare),
           adminShare: _num(_adminShare),
+          countryCode: _countryCode,
           password: _password.text,
         );
       }
@@ -126,9 +134,7 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                 const SizedBox(height: 24),
                 Text(
                   'Manager',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
+                  style: Theme.of(context).textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
@@ -138,8 +144,9 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                       child: TextFormField(
                         controller: _firstName,
                         textCapitalization: TextCapitalization.words,
-                        decoration:
-                            const InputDecoration(labelText: 'First name'),
+                        decoration: const InputDecoration(
+                          labelText: 'First name',
+                        ),
                         validator: _requiredText,
                       ),
                     ),
@@ -148,8 +155,9 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                       child: TextFormField(
                         controller: _lastName,
                         textCapitalization: TextCapitalization.words,
-                        decoration:
-                            const InputDecoration(labelText: 'Last name'),
+                        decoration: const InputDecoration(
+                          labelText: 'Last name',
+                        ),
                         validator: _requiredText,
                       ),
                     ),
@@ -168,34 +176,58 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                   },
                 ),
                 const SizedBox(height: 14),
-                TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
-                  ],
-                  decoration: const InputDecoration(labelText: 'Phone'),
-                  validator: _requiredText,
-                ),
-                if (!widget.isEdit) ...[
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _password,
-                    decoration: const InputDecoration(
-                      labelText: 'Manager password',
-                      helperText: 'Used for the new manager login',
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Editing keeps the manager's existing code: the update
+                    // endpoint doesn't accept one.
+                    if (!widget.isEdit) ...[
+                      CountryCodeField(
+                        value: _countryCode,
+                        onChanged: (code) =>
+                            setState(() => _countryCode = code),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Phone number',
+                        ),
+                        validator: (v) => (v == null || v.trim().length < 7)
+                            ? 'Enter a valid number'
+                            : null,
+                      ),
                     ),
-                    validator: (v) => (v == null || v.length < 6)
-                        ? 'At least 6 characters'
-                        : null,
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _password,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: widget.isEdit
+                        ? 'New manager password (optional)'
+                        : 'Manager password',
+                    helperText: widget.isEdit
+                        ? 'Only needed if the email above is a new user'
+                        : 'Used for the new manager login',
                   ),
-                ],
+                  validator: (v) {
+                    final value = v ?? '';
+                    if (widget.isEdit && value.isEmpty) return null;
+                    return value.length < 6 ? 'At least 6 characters' : null;
+                  },
+                ),
                 const SizedBox(height: 24),
                 Text(
                   'Revenue split (%)',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
+                  style: Theme.of(context).textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
@@ -205,8 +237,9 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                       child: TextFormField(
                         controller: _managerShare,
                         keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Manager share'),
+                        decoration: const InputDecoration(
+                          labelText: 'Manager share',
+                        ),
                         onChanged: (_) => setState(() {}),
                         validator: _requiredShare,
                       ),
@@ -216,8 +249,9 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                       child: TextFormField(
                         controller: _adminShare,
                         keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Admin share'),
+                        decoration: const InputDecoration(
+                          labelText: 'Admin share',
+                        ),
                         onChanged: (_) => setState(() {}),
                         validator: _requiredShare,
                       ),
@@ -229,8 +263,8 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                   'Combined ${shareTotal.toStringAsFixed(0)}% of each pot goes '
                   'to the house.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 FilledButton(

@@ -4,9 +4,10 @@ const axios = require('axios');
 const { addToWhatsappQueue } = require('../services/queueService');
 const { buildPlayerUpdate } = require('../utils/playerFields');
 const { assertMatchOwnership } = require('../utils/ownershipPolicy');
-const { assertResultExistsForPayout } = require('../utils/resultPolicy');
+const { assertResultExistsForPayout, assertMatchStatusChange } = require('../utils/resultPolicy');
 const { calculateHouseShares } = require('../utils/payoutShares');
 const { calculateReferralWinCommission } = require('../utils/referralReward');
+const { lockGroups } = require('../utils/betPolicy');
 
 // @desc    Add a new match
 // @route   POST /api/matches
@@ -222,6 +223,8 @@ const updateMatch = asyncHandler(async (req, res) => {
     throw new Error('Not authorized to edit this match');
   }
 
+  assertMatchStatusChange(match, status);
+
   const updatedMatch = await prisma.match.update({
     where: { id: matchId },
     data: {
@@ -291,6 +294,8 @@ const deleteMatch = asyncHandler(async (req, res) => {
   let refundedBets = 0;
 
   await prisma.$transaction(async (tx) => {
+    // Block concurrent bet placement until the refunds and deletes commit.
+    await lockGroups(tx, { matchId });
     const openBets = await tx.bet.findMany({
       where: { match: matchId, result: null },
       select: { better: true, betAmount: true },
@@ -431,6 +436,13 @@ const approveCredits = asyncHandler(async (req, res) => {
     // credits are never left partially distributed while prizeShareStatus stays
     // false (a state the pre-check guard would otherwise refuse to retry).
     await prisma.$transaction(async (tx) => {
+    // Lock the match's groups so no bet lands between reading the pot
+    // (totalBetAmount) and reading the bets, and re-read them under the lock.
+    await lockGroups(tx, { matchId });
+    const groups = await tx.group.findMany({
+      where: { match: matchId },
+      orderBy: { createdAt: 'asc' }
+    });
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i];
       const groupNumber = i + 1;

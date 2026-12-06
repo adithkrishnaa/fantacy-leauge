@@ -63,7 +63,8 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
     final ok = await confirm(
       context,
       title: 'Delete group',
-      message: 'Delete this ${group.betType} group? Bets placed in it may be '
+      message:
+          'Delete this ${group.betType} group? Bets placed in it may be '
           'removed. This cannot be undone.',
       confirmLabel: 'Delete',
       destructive: true,
@@ -84,7 +85,8 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
     final ok = await confirm(
       context,
       title: 'Settle match',
-      message: 'This calculates winners and pays out credits for '
+      message:
+          'This calculates winners and pays out credits for '
           '${_match.title}. It cannot be undone.',
       confirmLabel: 'Settle & pay out',
       destructive: true,
@@ -152,7 +154,8 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
             ActionTile(
               icon: Icons.groups_outlined,
               title: 'Squads',
-              subtitle: '${_match.team1Players.length} + '
+              subtitle:
+                  '${_match.team1Players.length} + '
                   '${_match.team2Players.length} players',
               onTap: () async {
                 final saved = await Navigator.of(context).push<bool>(
@@ -193,8 +196,9 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
                         const SizedBox(width: 10),
                         Text(
                           'Settle match',
-                          style: theme.textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
                     ),
@@ -217,8 +221,9 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
                             ? const SizedBox(
                                 height: 16,
                                 width: 16,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.payments_outlined, size: 18),
                         label: Text(
@@ -235,8 +240,9 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
             const SizedBox(height: 24),
             Text(
               'Betting groups',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 8),
             AsyncViewInline<List<BettingGroup>>(
@@ -247,19 +253,21 @@ class _ManageMatchScreenState extends State<ManageMatchScreen> {
               isEmpty: (d) => d.isEmpty,
               builder: (context, groups) => Column(
                 children: groups
-                    .map((g) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _GroupRow(
-                            group: g,
-                            onEdit: () => _editGroup(g),
-                            onDelete: () => _deleteGroup(g),
-                            onViewBets: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => ViewBetsScreen(group: g),
-                              ),
+                    .map(
+                      (g) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _GroupRow(
+                          group: g,
+                          onEdit: () => _editGroup(g),
+                          onDelete: () => _deleteGroup(g),
+                          onViewBets: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ViewBetsScreen(group: g),
                             ),
                           ),
-                        ))
+                        ),
+                      ),
+                    )
                     .toList(),
               ),
             ),

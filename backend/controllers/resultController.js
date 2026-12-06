@@ -1,7 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const prisma = require('../config/prisma');
 const { assertMatchOwnership } = require('../utils/ownershipPolicy');
-const { normalizeResultScores } = require('../utils/resultPolicy');
+const { normalizeResultScores, assertResultEditable } = require('../utils/resultPolicy');
 
 // @desc    Get a single result by ID
 // @route   GET /api/results/:id
@@ -27,6 +27,11 @@ const addResult = asyncHandler(async (req, res) => {
     throw new Error('Match not found');
   }
   assertMatchOwnership(req.user, match);
+  assertResultEditable(match);
+  if (match.result) {
+    res.status(400);
+    throw new Error('This match already has a result; edit it instead');
+  }
 
   const normalized = normalizeResultScores(team1Scores, team2Scores);
 
@@ -71,6 +76,7 @@ const updateResult = asyncHandler(async (req, res) => {
     throw new Error('Match not found');
   }
   assertMatchOwnership(req.user, match);
+  assertResultEditable(match);
 
   const updatedResult = await prisma.result.update({
     where: { id },

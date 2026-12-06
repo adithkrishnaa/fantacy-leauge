@@ -4,7 +4,9 @@ import '../models/user.dart';
 
 import '../services/services.dart';
 
-enum AuthStatus { unknown, signedOut, signedIn }
+/// [offline]: a saved session exists but could not be checked because the
+/// server or database was unreachable.
+enum AuthStatus { unknown, offline, signedOut, signedIn }
 
 /// Holds the signed-in user and drives which dashboard the app shows.
 class AuthState extends ChangeNotifier {
@@ -26,6 +28,8 @@ class AuthState extends ChangeNotifier {
   /// A stored token can be expired or belong to a deleted user, so we verify
   /// it against `/users/profile` before trusting it.
   Future<void> restore() async {
+    Services.api.onUnauthorized = _onUnauthorized;
+    if (_status == AuthStatus.offline) _set(AuthStatus.unknown);
     await Services.api.loadToken();
     final token = Services.api.token;
     if (token == null || token.isEmpty) {
@@ -35,16 +39,43 @@ class AuthState extends ChangeNotifier {
     try {
       _user = await Services.auth.profile();
       _set(AuthStatus.signedIn);
-    } on ApiException {
-      await Services.auth.logout();
-      _set(AuthStatus.signedOut);
+    } on ApiException catch (e) {
+      if (e.isUnauthorized) {
+        // The token really is bad (expired, or the user was deleted).
+        await Services.auth.logout();
+        _set(AuthStatus.signedOut);
+      } else {
+        // Offline or server down: keep the saved session and let the user
+        // retry instead of forcing a fresh login.
+        _error = e.message;
+        _set(AuthStatus.offline);
+      }
+    } catch (e) {
+      _error = 'Could not restore your session: $e';
+      _set(AuthStatus.offline);
+    }
+  }
+
+  bool _signingOut = false;
+
+  Future<void> _onUnauthorized() async {
+    if (_status != AuthStatus.signedIn || _signingOut) return;
+    _signingOut = true;
+    try {
+      await logout();
+      _error = 'Your session has expired. Please sign in again.';
+      notifyListeners();
+    } finally {
+      _signingOut = false;
     }
   }
 
   Future<bool> login(String phoneNumber, String password) async {
     return _guard(() async {
-      final signedIn =
-          await Services.auth.login(phoneNumber: phoneNumber, password: password);
+      final signedIn = await Services.auth.login(
+        phoneNumber: phoneNumber,
+        password: password,
+      );
       // The login payload omits club membership, which the member dashboard
       // needs, so follow up with the full profile. A failure here is not fatal.
       _user = await _profileOr(signedIn);
