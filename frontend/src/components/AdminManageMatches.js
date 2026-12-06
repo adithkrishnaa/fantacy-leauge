@@ -5,6 +5,11 @@ import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import AdminLayout from '../layouts/AdminLayout';
 
+// A team counts as having players only if at least one slot is filled in
+// (an empty {} or all "-" placeholders means none were added yet).
+const hasPlayers = (players) =>
+  !!players && Object.values(players).some((p) => p && String(p).trim() !== "" && p !== "-");
+
 const AdminManageMatches = () => {
   const { clubId } = useParams();
   const [matches, setMatches] = useState([]);
@@ -221,7 +226,7 @@ const AdminManageMatches = () => {
                               className="btn btn-sm btn-secondary me-2"
                               onClick={() => navigate(`/admin-dashboard/Manage-Matches/add-players/${match._id}`)}
                             >
-                              {match.Team1Players || match.Team2Players ? 'Edit Players' : 'Add Players'}
+                              {hasPlayers(match.Team1Players) || hasPlayers(match.Team2Players) ? 'Edit Players' : 'Add Players'}
                             </button>
                           </div>
                           
