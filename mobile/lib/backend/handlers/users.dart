@@ -15,6 +15,14 @@ import '../db.dart';
 /// (`services/queueService.js`), so they are simply omitted here.
 
 const _referralReward = 100.0;
+
+/// Max referrals per referrer that earn [_referralReward]; past it, referrals
+/// still count but don't pay. Same default and override name as the Node
+/// backend's REFERRAL_REWARD_CAP (backend/utils/referralReward.js).
+const referralRewardCap = int.fromEnvironment(
+  'REFERRAL_REWARD_CAP',
+  defaultValue: 10,
+);
 final _random = Random.secure();
 
 /// Session token for the embedded backend:
@@ -181,11 +189,21 @@ Future<dynamic> registerUser(Req req) async {
       referredBy: referredBy,
     );
     if (referredBy != null) {
-      await tx.exec(
+      // One conditional UPDATE, so concurrent sign-ups can't both slip under
+      // the cap. Past the cap the referral is counted but not paid.
+      final paid = await tx.exec(
         'UPDATE "User" SET credits = credits + @r:float8, "referralCount" = "referralCount" + 1, '
-        '"referralEarnings" = "referralEarnings" + @r:float8 WHERE id = @id',
-        {'r': _referralReward, 'id': referredBy},
+        '"referralEarnings" = "referralEarnings" + @r:float8 '
+        'WHERE id = @id AND "referralCount" < @cap',
+        {'r': _referralReward, 'id': referredBy, 'cap': referralRewardCap},
       );
+      if (paid != 1) {
+        await tx.exec(
+          'UPDATE "User" SET "referralCount" = "referralCount" + 1 WHERE id = @id',
+          {'id': referredBy},
+        );
+        return created;
+      }
       final txId = newId();
       await insertTransaction(
         tx,
@@ -568,6 +586,12 @@ Future<dynamic> getReferralStats(Req req) async {
     'referralCode': code,
     'referralCount': user?['referralCount'] ?? 0,
     'referralEarnings': user?['referralEarnings'] ?? 0,
+    'referralReward': _referralReward,
+    'referralRewardCap': referralRewardCap,
+    'referralRewardsRemaining': max(
+      0,
+      referralRewardCap - ((user?['referralCount'] as int?) ?? 0),
+    ),
     'referredUsers': jsonify(referred),
   };
 }

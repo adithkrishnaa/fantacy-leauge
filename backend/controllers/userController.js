@@ -8,7 +8,7 @@ const axios = require('axios');
 const { addToWhatsappQueue } = require('../services/queueService');
 const { generateUniqueReferralCode, ensureUserReferralCode } = require('../utils/referralCode');
 const { assertMemberOwnership } = require('../utils/ownershipPolicy');
-const { applyRegistrationReferralReward } = require('../utils/referralReward');
+const { applyRegistrationReferralReward, REFERRAL_REWARD_CAP, REFERRAL_REGISTRATION_REWARD } = require('../utils/referralReward');
 const { parsePositiveAmount } = require('../utils/moneyPolicy');
 
 // @desc    Register new user
@@ -1004,6 +1004,9 @@ const getReferralStats = asyncHandler(async (req, res) => {
     referralCode,
     referralCount: user ? user.referralCount : 0,
     referralEarnings: user ? user.referralEarnings : 0,
+    referralReward: REFERRAL_REGISTRATION_REWARD,
+    referralRewardCap: REFERRAL_REWARD_CAP,
+    referralRewardsRemaining: Math.max(0, REFERRAL_REWARD_CAP - (user ? user.referralCount : 0)),
     referredUsers
   });
 });
