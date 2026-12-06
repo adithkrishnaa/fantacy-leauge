@@ -114,7 +114,7 @@ const AdminViewBets = () => {
                             color:
                               bet.result === "Win"
                                 ? "green"
-                                : bet.status === "Loss"
+                                : bet.result === "Loss"
                                 ? "red"
                                 : "black",
                           }}

@@ -94,17 +94,15 @@ const MyBets = () => {
   // Change page
   const paginate = (pageNumber) => setCurrentPage(pageNumber);
 
-  // Function to get winning amount for a bet
+  // Winning amount for a bet, or null if the bet isn't in any winner list.
+  // A placed bet can still win 0 when its tier's share is 0%.
   const getWinningAmount = (betId) => {
+    const id = betId.toString();
     for (const winner of winners) {
-      const firstWinner = winner.firstWinners.find((w) => w.bet.toString() === betId.toString());
-      if (firstWinner) return firstWinner.amountWon;
-
-      const secondWinner = winner.secondWinners.find((w) => w.bet.toString() === betId.toString());
-      if (secondWinner) return secondWinner.amountWon;
-
-      const thirdWinner = winner.thirdWinners.find((w) => w.bet.toString() === betId.toString());
-      if (thirdWinner) return thirdWinner.amountWon;
+      for (const list of [winner.firstWinners, winner.secondWinners, winner.thirdWinners]) {
+        const entry = (list || []).find((w) => w.bet?.toString() === id);
+        if (entry) return Number(entry.amountWon) || 0;
+      }
     }
     return null;
   };
@@ -141,6 +139,11 @@ const MyBets = () => {
                 <tbody>
                   {currentBets.map((bet) => {
                     const winningAmount = getWinningAmount(bet._id);
+                    // A placed bet whose tier paid 0% isn't a real win.
+                    const noPrize = bet.result === 'Win' && winningAmount === 0;
+                    const resultLabel = noPrize ? 'No prize' : (bet.result || 'TBA');
+                    const resultColor = bet.result === 'Win' && !noPrize ? 'green'
+                      : bet.result === 'Loss' || noPrize ? 'red' : 'black';
                     return (
                       <tr key={bet._id}>
                         <td>{new Date(bet.createdAt).toLocaleString()}</td>
@@ -148,9 +151,9 @@ const MyBets = () => {
                         <td>{bet.group.betType}</td>
                         <td>RS{bet.betAmount}</td>
                         <td>{bet.combination}</td>
-                        <td style={{ color: bet.result === 'Win' ? 'green' : 'red' }}>{bet.result}</td>
+                        <td style={{ color: resultColor }}>{resultLabel}</td>
                         <td>{bet.score}</td>
-                        <td>{winningAmount ? `RS${winningAmount}` : '-'}</td>
+                        <td>{winningAmount !== null ? `RS${winningAmount.toFixed(2)}` : '-'}</td>
                       </tr>
                     );
                   })}

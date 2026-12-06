@@ -40,6 +40,8 @@ const MatchResult = () => {
         })
       );
 
+      // Number groups oldest-first, matching the announced results message.
+      groupsWithWinners.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
       setGroups(groupsWithWinners); // Update groups state with winners
       setLoading(false);
     } catch (error) {
@@ -80,9 +82,9 @@ const MatchResult = () => {
         <div className="card">
           <div className="card-body">
             <h5 className="card-title">Match Result: {match.team1} vs {match.team2}</h5>
-            {groups.map((group) => (
+            {groups.map((group, index) => (
               <div key={group._id} className="mb-4">
-                <h6>Group {group._id}</h6>
+                <h6>Group {index + 1} · {group.betType} · RS{group.betAmount}</h6>
                 <table className="table table-striped">
                   <thead>
                     <tr>
@@ -97,7 +99,7 @@ const MatchResult = () => {
                     {group.winners?.firstWinners?.map((winner, index) => (
                       <tr key={index}>
                         <td>1st</td>
-                        <td>{winner.user?.firstName} {winner.user?.lastName}</td>
+                        <td>{winner.firstName ?? winner.user?.firstName} {winner.lastName ?? winner.user?.lastName}</td>
                         <td>{winner.combination}</td>
                         <td>{winner.score}</td>
                         <td>RS{winner.amountWon.toFixed(2)}</td>
@@ -106,7 +108,7 @@ const MatchResult = () => {
                     {group.winners?.secondWinners?.map((winner, index) => (
                       <tr key={index}>
                         <td>2nd</td>
-                        <td>{winner.user?.firstName} {winner.user?.lastName}</td>
+                        <td>{winner.firstName ?? winner.user?.firstName} {winner.lastName ?? winner.user?.lastName}</td>
                         <td>{winner.combination}</td>
                         <td>{winner.score}</td>
                         <td>RS{winner.amountWon.toFixed(2)}</td>
@@ -115,7 +117,7 @@ const MatchResult = () => {
                     {group.winners?.thirdWinners?.map((winner, index) => (
                       <tr key={index}>
                         <td>3rd</td>
-                        <td>{winner.user?.firstName} {winner.user?.lastName}</td>
+                        <td>{winner.firstName ?? winner.user?.firstName} {winner.lastName ?? winner.user?.lastName}</td>
                         <td>{winner.combination}</td>
                         <td>{winner.score}</td>
                         <td>RS{winner.amountWon.toFixed(2)}</td>
