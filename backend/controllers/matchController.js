@@ -5,7 +5,7 @@ const { addToWhatsappQueue } = require('../services/queueService');
 const { buildPlayerUpdate } = require('../utils/playerFields');
 const { assertMatchOwnership } = require('../utils/ownershipPolicy');
 const { assertResultExistsForPayout, assertMatchStatusChange } = require('../utils/resultPolicy');
-const { calculateHouseShares } = require('../utils/payoutShares');
+const { calculateHouseShares, houseRemainder } = require('../utils/payoutShares');
 const { calculateReferralWinCommission } = require('../utils/referralReward');
 const { lockGroups } = require('../utils/betPolicy');
 
@@ -689,7 +689,11 @@ const approveCredits = asyncHandler(async (req, res) => {
         }
       });
 
-      const remainingAmount = totalBetAmount - (firstPrize + secondPrize + thirdPrize);
+      const remainingAmount = houseRemainder(totalBetAmount, [
+        { prize: firstPrize, winners: firstWinners.length },
+        { prize: secondPrize, winners: secondWinners.length },
+        { prize: thirdPrize, winners: thirdWinners.length },
+      ]);
       const adminWeight = group.adminShare || 0;
       const managerWeight = group.managerShare || 0;
       const { adminShare, managerShare } = calculateHouseShares(remainingAmount, adminWeight, managerWeight);
