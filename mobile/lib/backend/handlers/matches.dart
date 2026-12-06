@@ -287,6 +287,17 @@ Future<dynamic> getMatchesByClub(Req req) async {
   return _withClub(matches);
 }
 
+/// What is left of a group's pot for the house once prizes are paid. A tier
+/// with no winners (fewer distinct scores than prize places) pays nothing, so
+/// its share stays in the remainder instead of disappearing.
+double houseRemainder(double total, List<double> prizes, List<int> winners) {
+  var paid = 0.0;
+  for (var t = 0; t < prizes.length; t++) {
+    if (winners[t] > 0 && prizes[t] > 0) paid += prizes[t];
+  }
+  return total - paid;
+}
+
 /// Splits the leftover pot between admin and manager by their weights.
 (double, double) calculateHouseShares(
   double remaining,
@@ -459,7 +470,9 @@ Future<dynamic> approveCredits(Req req) async {
         },
       );
 
-      final remaining = total - prizes.reduce((a, b) => a + b);
+      final remaining = houseRemainder(total, prizes, [
+        for (final w in winners) w.length,
+      ]);
       final adminWeight = (group['adminShare'] as double?) ?? 0;
       final managerWeight = (group['managerShare'] as double?) ?? 0;
       final (adminShare, managerShare) = calculateHouseShares(

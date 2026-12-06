@@ -1,4 +1,5 @@
 import 'package:fantasy_league/backend/core.dart';
+import 'package:fantasy_league/backend/handlers/matches.dart' show houseRemainder;
 import 'package:fantasy_league/backend/handlers/users.dart' as users;
 import 'package:fantasy_league/models/winners.dart';
 import 'package:fantasy_league/services/api_client.dart';
@@ -77,6 +78,16 @@ void main() {
       final parts = users.tokenFor('user-1').split('.');
       final expired = ['local', 'user-1', '1', parts[3]].join('.');
       expect(users.userIdFromToken(expired), isNull);
+    });
+  });
+
+  group('houseRemainder', () {
+    test('keeps the share of a prize tier nobody won', () {
+      expect(houseRemainder(100, [50, 30, 20], [1, 1, 0]), 20);
+    });
+
+    test('is the unallocated percentage when every tier has winners', () {
+      expect(houseRemainder(500, [300, 150, 0], [1, 2, 1]), 50);
     });
   });
 
