@@ -156,6 +156,13 @@ class StatusChip extends StatelessWidget {
       case 'completed':
         bg = const Color(0xFFE3E9F2);
         fg = const Color(0xFF33445C);
+      case 'win':
+        bg = const Color(0xFFDCF5E6);
+        fg = const Color(0xFF116A3E);
+      case 'loss':
+      case 'no prize':
+        bg = const Color(0xFFFDE4E4);
+        fg = const Color(0xFF9B1C1C);
       default:
         bg = scheme.surfaceContainerHighest;
         fg = scheme.onSurfaceVariant;
